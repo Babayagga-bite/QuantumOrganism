@@ -3,7 +3,7 @@
 QuantumOrganism.py
 Organismo Electrónico que simula un qubit en un dispositivo, capaz de evolucionar,
 aprender e interactuar con otros nodos. Este proyecto está licenciado bajo la Licencia MIT.
-(C) 2024 Arekuzu Nihon Gales-Magno / Manuel Alexander Roca González / Alexis Gales
+(C) 2024 Arekuzu Nihon Gales-Magno / Manuel Alexander Roca González
 """
 
 import random
