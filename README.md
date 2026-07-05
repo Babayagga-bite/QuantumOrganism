@@ -75,7 +75,7 @@ class QuantumOrganism:
 LICENSE = """
 MIT License
 
-Copyright (c) 2024 Arekuzu Nihon Gales-Magno / Manuel Alexander Roca González / Alexis Gales
+Copyright (c) 2024 Manuel Alexander Roca González 
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software
 and associated documentation files (the "Software"), to deal in the Software without restriction,
