@@ -108,3 +108,8 @@ if __name__ == "__main__":
         print("\nEjecución interrumpida. Historial del organismo:")
         print(organism.history)
         print("\nGracias por utilizar QuantumOrganism.")
+
+
+---
+Si este repo te sirvio y quieres invitarme a un cafe (BTC, voluntario):
+https://babayagga-bite.github.io/cafe-hacker-donativos/
