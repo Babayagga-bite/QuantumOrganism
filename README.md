@@ -122,15 +122,19 @@ Las unidades usan `%h`, el home del usuario. Si clonas en otra ruta, edita `Work
 
 ---
 
-## 🛡️ Antimalware: magic numbers, polyglots y bombas
+## 🛡️ Antimalware: firmas, polyglots, bombas y heurística anti-zero-day
 
-`quantum_antimalware.py` no se queda solo en patrones de texto:
+`quantum_antimalware.py` combina varias capas (no solo patrones de texto):
 
 - **Firma real vs extensión**: detecta un `.jpg` que en realidad sea ELF, PE, script, ZIP, PDF u otra imagen, usando magic numbers (`FF D8 FF`, `89 50 4E 47…`, `7F ELF`, `PK…`, etc.).
 - **Imágenes armadas / polyglots**: busca PHP (`<?php` o short-echo con carga peligrosa), binarios ELF, shebangs y firmas ZIP/PDF/RAR/7z incrustadas; detecta datos apilados tras el `FFD9` (EOI) de JPEG o tras `IEND` en PNG.
 - **Bombas de descompresión**: lee las dimensiones de la cabecera sin decodificar la imagen; un PNG/JPEG de pocos bytes que declara 60.000×60.000 px se marca como crítico y se pone en cuarentena. También revisa metadatos de ZIP en busca de ratios de expansión abusivos.
-- **Dónde audita**: `/tmp`, `/dev/shm`, `/var/tmp`, y los archivos de `~/Descargas` y `~/Downloads` (hasta 250 recientes por pasada, lecturas acotadas de 256 KB de cabecera + 64 KB de cola; no ejecuta ni descomprime nada).
+- **Auditoría estructural profunda (anti-zero-day)**: valida sin decodificar la estructura de JPEG (marcadores, longitudes de segmento, SOF único, EOI, datos tras EOI), PNG (orden, CRC de cada chunk, chunks críticos desconocidos/duplicados, IEND), GIF, WebP y BMP. Anomalías estructurales múltiples → crítico. Los archivos analizados se cachean por `(ruta, mtime, tamaño)` para no repetir trabajo cada 20 s.
+- **Oráculo de decodificación aislada**: para imágenes de hasta 40 MB se decodifica el archivo en un subproceso con **bubblewrap** (`--ro-bind / /`, sin red, `--unshare-pid/ipc/uts`, `--die-with-parent`), límites de CPU/memoria/archivos (`RLIMIT_CPU`, `RLIMIT_AS` 768 MB, `RLIMIT_FSIZE=0`) y timeout de 8 s. Si el parser **rompe, cuelga o aborta por bomba**, se marca como crítico «posible exploit de parser zero-day» y se pone en cuarentena. Discrepancias entre dimensiones declaradas y decodificadas también se alertan.
+- **Dónde audita**: `/tmp`, `/dev/shm`, `/var/tmp`, y los archivos de `~/Descargas` y `~/Downloads` (hasta 250 recientes por pasada para la parte heurística; lecturas acotadas de 256 KB de cabecera + 64 KB de cola; la decodificación aislada solo se hace una vez por versión de archivo).
 - **ClamAV**: si `clamdscan`/`clamscan` está disponible, se usa además el motor de firmas de malware conocido (p. ej. ClamAV 1.4.6 con 28.000+ firmas) sobre temporales y descargas.
+
+> Ningún antivirus puede garantizar la detección de un zero-day desconocido: estas capas (estructura + decodificación aislada + firmas) detectan intentos de exploit que rompen el parser, polyglots, bombas y malware conocido. Para el riesgo residual: mantener el sistema/visores actualizados, no abrir archivos dudosos y usar aislamiento (sandbox/VM) para imágenes no confiables.
 
 ```bash
 # Analizar un archivo sospechoso sin moverlo ni ponerlo en cuarentena
