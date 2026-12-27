@@ -1,0 +1,15 @@
+[Unit]
+Description=Quantum Organism - Agente autonomo persistente
+After=graphical-session.target
+
+[Service]
+Type=simple
+# Ajusta la ruta a donde clones el repositorio (por defecto ~/QuantumOrganism)
+WorkingDirectory=%h/QuantumOrganism
+ExecStart=/usr/bin/python3 %h/QuantumOrganism/quantum_organism_agent.py
+Restart=always
+RestartSec=3
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target

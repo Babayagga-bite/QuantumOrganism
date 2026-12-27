@@ -1,115 +1,155 @@
-# QuantumOrganism
-"""
-QuantumOrganism.py
-Organismo Electrónico que simula un qubit en un dispositivo, capaz de evolucionar,
-aprender e interactuar con otros nodos. Este proyecto está licenciado bajo la Licencia MIT.
-(C) 2024 Manuel Alexander Roca González
-"""
+# 🦎 Quantum Organism
 
-import random
-import time
+**Agente autónomo persistente + organismo simulado con autoconciencia neuronal, optimización del sistema y una glándula pineal virtual calibrada al reloj real.**
 
-class QuantumOrganism:
-    """
-    Clase que representa un organismo electrónico con comportamiento similar a un qubit.
-    Capaz de entrar en superposición, entrelazarse con otros organismos, y evolucionar su estado.
-    """
+> Proyecto de simulación y automatización para Linux. Lo de «cuántico» es herencia del modelo de estados/fases y del nombre original; no necesita hardware cuántico ni ejecuta física cuántica real. 😉
 
-    def __init__(self, name, state=0):
-        self.name = name
-        self.state = state  # Representa un estado cuántico simplificado (0, 1 o "superposition")
-        self.entangled_states = []  # Lista para simular entrelazamientos
-        self.history = []  # Registro de estados para análisis posterior
-
-    def superpose(self):
-        """
-        Simula el principio de superposición de un qubit. El estado puede ser 0, 1 o 'superposition'.
-        """
-        self.state = random.choice([0, 1, "superposition"])
-        self.history.append({"action": "superpose", "state": self.state})
-        print(f"[{self.name}] Estado actual: {self.state}")
-
-    def entangle(self, other_organism):
-        """
-        Simula el entrelazamiento cuántico con otro organismo.
-        """
-        if other_organism.name not in self.entangled_states:
-            self.entangled_states.append(other_organism.name)
-            other_organism.entangled_states.append(self.name)
-            self.history.append({"action": "entangle", "partner": other_organism.name})
-            print(f"[{self.name}] Entretejido con {other_organism.name}")
-
-    def measure(self):
-        """
-        Simula la medición cuántica. Si el estado es 'superposition', colapsa a 0 o 1.
-        """
-        if self.state == "superposition":
-            self.state = random.choice([0, 1])
-        self.history.append({"action": "measure", "state": self.state})
-        print(f"[{self.name}] Medición realizada: Estado colapsado a {self.state}")
-        return self.state
-
-    def evolve(self):
-        """
-        Simula un proceso evolutivo en el organismo. Esto puede ser redefinido para personalizar
-        el comportamiento del organismo.
-        """
-        if random.random() > 0.9:  # Probabilidad de evolución
-            print(f"[{self.name}] Evolucionando: Nueva capacidad desarrollada.")
-            self.history.append({"action": "evolve", "note": "Organismo evolucionado."})
-
-    def run(self):
-        """
-        Bucle principal del organismo. Ejecuta superposición, medición y evolución continuamente.
-        """
-        while True:
-            self.superpose()
-            time.sleep(2)
-            self.measure()
-            time.sleep(2)
-            self.evolve()
-            time.sleep(2)
-
-
-# Licencia del Proyecto (MIT License)
-LICENSE = """
-MIT License
-
-Copyright (c) 2024 Manuel Alexander Roca González 
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software
-and associated documentation files (the "Software"), to deal in the Software without restriction,
-including without limitation the rights to use, copy, modify, merge, publish, distribute,
-sublicense, and/or sell copies of the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or
-substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
-BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
-NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
-DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-"""
-
-# Programa principal
-if __name__ == "__main__":
-    print(LICENSE)
-    print("\nIniciando QuantumOrganism...\n")
-    
-    # Crear una instancia del organismo cuántico
-    organism = QuantumOrganism(name="Org_Quantum_01")
-    
-    # Ejecutar el bucle principal
-    try:
-        organism.run()
-    except KeyboardInterrupt:
-        print("\nEjecución interrumpida. Historial del organismo:")
-        print(organism.history)
-        print("\nGracias por utilizar QuantumOrganism.")
-
+![Widget de escritorio del Quantum Organism](docs/widget.png)
 
 ---
-Si este repo te sirvio y quieres invitarme a un cafe (BTC, voluntario):
-https://babayagga-bite.github.io/cafe-hacker-donativos/
+
+## ✨ ¿Qué hace?
+
+Quantum Organism es un pequeño ecosistema que corre 24/7 en segundo plano como servicio de systemd de usuario. Mientras tanto, un widget GTK muestra su estado en el escritorio.
+
+- **Organismo evolutivo**: células con energía, fase, genes y redes de entrelazamiento; fotones que interactúan con ellas; división, mutación, muerte y selección por fitness.
+- **Autoconciencia neuronal**: red neuronal interna (`10 · 5 · 4`) que monitoriza las métricas del organismo, genera *insights* y ajusta su comportamiento.
+- **Gobernador y auto-mejora**: emite órdenes reflexivas y, con `auto_os=True`, aplica mejoras reales del sistema (gobernador CPU, EPP, relojes GPU, parámetros del SO) según la carga.
+- **Seguridad**: motor antimalware heurístico con línea base de archivos críticos y auditorías de configuración.
+- **Cognición**: mente delirante, metacognición, encarnación, espacio de trabajo global, metas propias, memoria consolidada y notificaciones de escritorio.
+- **Glándula pineal virtual**: regula melatonina, exposición a luz y fase circadiana. Calibrada al reloj real: hora local, latitud deducida de la zona horaria, temporada según la fecha y sin deriva.
+- **Widget de escritorio (GTK3)**: tarjeta tipo macOS con nivel de consciencia, red neuronal, métricas, amenazas, discurso mental y sección de la glándula pineal (melatonina, luz, fase, temporada, latitud y calibración).
+- **Integración opcional con Electra** (MakuluLinux AI-OS): puente para que la IA lea el estado del organismo y sincronizador que inyecta el pulso pineal en su memoria viva.
+
+---
+
+## 🧩 Estructura del repositorio
+
+| Archivo | Descripción |
+|---|---|
+| `quantum_organism.py` | Motor de simulación, `PinealGland`, consciencia neuronal, gobernador y CLI. |
+| `quantum_organism_agent.py` | Demonio autónomo persistente; publica `~/.quantum_organism_agent/state.json`. |
+| `quantum_organism_widget.py` | Widget de escritorio GTK3 (requiere `gi`, `cairo`). |
+| `quantum_antimalware.py` | Motor antimalware heurístico y línea base de integridad. |
+| `quantum_mente.py`, `quantum_metacognicion.py`, `quantum_encarnacion.py`, `quantum_workspace.py`, `quantum_notificaciones.py` | Módulos cognitivos, de memoria y notificaciones. |
+| `quantum_postcuantico.py`, `quantum_autoconstruccion.py`, `quantum_mejora_abierta.py` | Optimización post-cuántica de carga, autoconstrucción y auto-mejora. |
+| `electra_pineal_sync.py` | (Opcional, integración Electra) inyecta el pulso pineal en `~/.electra_memory.md`. |
+| `integrations/electra/` | Puente `quantum_organism_bridge.py` y skill `SKILL.md` para Electra. |
+| `systemd/` | Unidades de usuario de systemd de ejemplo. |
+| `tests/` | Pruebas con `pytest`. |
+| `docs/` | Captura del widget y README histórico de 2024. |
+
+---
+
+## 🚀 Instalación
+
+Requisitos: Linux, Python 3.10+ (probado con Python 3.13). El núcleo usa solo la biblioteca estándar.
+
+```bash
+git clone https://github.com/Babayagga-bite/QuantumOrganism.git
+cd QuantumOrganism
+```
+
+Para el widget de escritorio (Cinnamon / GTK3):
+
+```bash
+# Debian/Ubuntu/Makulu
+sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 python3-cairo
+```
+
+Para ejecutar los tests:
+
+```bash
+python3 -m pytest tests/test_quantum_organism.py -q
+# Si tu entorno tiene plugins de pytest incompatibles:
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python3 -m pytest tests/test_quantum_organism.py -q
+```
+
+---
+
+## ⚡ Uso rápido
+
+```bash
+# Simulación de demostración (sin ventana)
+python3 quantum_organism.py demo
+
+# Estado de la glándula pineal calibrada al reloj real
+python3 quantum_organism.py pineal
+python3 quantum_organism.py pineal --json
+
+# Simulación pineal con hora fija (modo determinista)
+python3 quantum_organism.py pineal --hora 23.5 --latitud 28.1 --temporada solsticio_invierno
+
+# Agente autónomo (primer plano; guarda estado en ~/.quantum_organism_agent/)
+python3 quantum_organism_agent.py
+python3 quantum_organism_agent.py --estado
+python3 quantum_organism_agent.py --no-auto-os   # no toca parámetros del SO
+
+# Widget de escritorio
+python3 quantum_organism_widget.py
+```
+
+> ⚠️ Con `auto_os=True` (por defecto en el agente) el organismo puede aplicar cambios reales de rendimiento/energía en tu sistema (gobernador CPU, EPP, relojes GPU...). Si solo quieres observar, usa `--no-auto-os`.
+
+### Instalar como servicio de usuario (24/7)
+
+Copia las unidades y ajusta las rutas a tu clon (por defecto `~/QuantumOrganism`):
+
+```bash
+mkdir -p ~/.config/systemd/user
+cp systemd/quantum-organism-agent.service ~/.config/systemd/user/
+cp systemd/electra-pineal-sync.service ~/.config/systemd/user/   # opcional, solo integración Electra
+
+systemctl --user daemon-reload
+systemctl --user enable --now quantum-organism-agent.service
+systemctl --user status quantum-organism-agent.service --no-pager
+journalctl --user -u quantum-organism-agent.service -n 30 --no-pager
+```
+
+Las unidades usan `%h`, el home del usuario. Si clonas en otra ruta, edita `WorkingDirectory` y `ExecStart`. Para que los servicios de usuario sigan activos sin sesión gráfica: `loginctl enable-linger $USER`.
+
+---
+
+## 🌙 Glándula pineal virtual
+
+`PinealGland` (en `quantum_organism.py`) simula el ritmo circadiano y la melatonina:
+
+- **Calibración real**: `calibrar()` ancla la fase a la hora local, estima la latitud desde la zona horaria (`Atlantic/Canary → 28.1°N`, etc.) y deduce la temporada de la fecha y el hemisferio.
+- **Modo `reloj_real`**: en cada paso la fase y la luz se sincronizan con el reloj local; la cinética se escala `1/60` para que un día real equivalga a un día circadiano de simulación (sin deriva).
+- **Luz ambiental**: ciclo senoidal diario atenuado por temporada (invierno `0.7`, verano `1.2`).
+- **Melatonina**: se suprime con luz y se sintetiza en oscuridad; modula la consciencia con una campana centrada en `0.7` y genera órdenes reflexivas (`SUEÑO PROFUNDO`, `ALERTA NOCTURNA`, `RECALIBRAR RITMO CIRCADIANO`, solo de noche cuando corresponde).
+- **Estado en vivo**: el agente publica el bloque `pineal` en `~/.quantum_organism_agent/state.json` y el widget lo muestra.
+
+---
+
+## 🔌 Integración con Electra (opcional)
+
+Si usas Electra / MakuluLinux AI-OS:
+
+```bash
+mkdir -p ~/.electra/skills/quantum-organism-integration
+cp integrations/electra/quantum_organism_bridge.py integrations/electra/SKILL.md \
+   ~/.electra/skills/quantum-organism-integration/
+python3 ~/.electra/skills/quantum-organism-integration/quantum_organism_bridge.py --resumen
+```
+
+- `electra_pineal_sync.py` actualiza cada 20 s un bloque «Pulso en vivo» en `~/.electra_memory.md` (la memoria que Electra lee en cada turno) y reinyecta el proyecto en `~/.electra/core_memory.json` si la app lo sobrescribe.
+- El puente ofrece `--estado`, `--resumen`, `--pineal`, `--afectar-personalidad` y `--notificar`.
+
+Sin Electra el resto del proyecto funciona igual; solo esas dos piezas son específicas de esa integración.
+
+---
+
+## 🧪 Tests
+
+Incluye pruebas para el motor, la determinismo de la demo, la glándula pineal (síntesis, supresión, calibración real, campana de consciencia, escala cinética, órdenes) y las métricas expuestas por el organismo.
+
+```bash
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python3 -m pytest tests/test_quantum_organism.py -q
+```
+
+---
+
+## 📄 Licencia
+
+MIT — ver [`LICENSE`](LICENSE). El README original de 2024 (script primigenio de `QuantumOrganism`) se conserva en [`docs/legacy-2024.md`](docs/legacy-2024.md).

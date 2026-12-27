@@ -1,0 +1,14 @@
+[Unit]
+Description=Electra - sincroniza el pulso en vivo de la glandula pineal en su memoria
+After=quantum-organism-agent.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/QuantumOrganism
+ExecStart=/usr/bin/python3 %h/QuantumOrganism/electra_pineal_sync.py
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target
