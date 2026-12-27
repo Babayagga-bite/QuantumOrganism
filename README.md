@@ -15,7 +15,7 @@ Quantum Organism es un pequeño ecosistema que corre 24/7 en segundo plano como 
 - **Organismo evolutivo**: células con energía, fase, genes y redes de entrelazamiento; fotones que interactúan con ellas; división, mutación, muerte y selección por fitness.
 - **Autoconciencia neuronal**: red neuronal interna (`10 · 5 · 4`) que monitoriza las métricas del organismo, genera *insights* y ajusta su comportamiento.
 - **Gobernador y auto-mejora**: emite órdenes reflexivas y, con `auto_os=True`, aplica mejoras reales del sistema (gobernador CPU, EPP, relojes GPU, parámetros del SO) según la carga.
-- **Seguridad**: motor antimalware heurístico con línea base de archivos críticos y auditorías de configuración.
+- **Seguridad**: motor antimalware heurístico con auditoría de **magic numbers/firmas**, detección de polyglots (JPG+PHP/ZIP/ELF, datos apilados tras EOI/IEND), bombas de descompresión (dimensiones de imagen anómalas en archivos diminutos y ratios ZIP sospechosos), línea base de archivos críticos, auditorías de configuración y apoyo en ClamAV (`clamdscan`) para firmas de malware conocido.
 - **Cognición**: mente delirante, metacognición, encarnación, espacio de trabajo global, metas propias, memoria consolidada y notificaciones de escritorio.
 - **Glándula pineal virtual**: regula melatonina, exposición a luz y fase circadiana. Calibrada al reloj real: hora local, latitud deducida de la zona horaria, temporada según la fecha y sin deriva.
 - **Widget de escritorio (GTK3)**: tarjeta tipo macOS con nivel de consciencia, red neuronal, métricas, amenazas, discurso mental y sección de la glándula pineal (melatonina, luz, fase, temporada, latitud y calibración).
@@ -119,6 +119,27 @@ Las unidades usan `%h`, el home del usuario. Si clonas en otra ruta, edita `Work
 - **Luz ambiental**: ciclo senoidal diario atenuado por temporada (invierno `0.7`, verano `1.2`).
 - **Melatonina**: se suprime con luz y se sintetiza en oscuridad; modula la consciencia con una campana centrada en `0.7` y genera órdenes reflexivas (`SUEÑO PROFUNDO`, `ALERTA NOCTURNA`, `RECALIBRAR RITMO CIRCADIANO`, solo de noche cuando corresponde).
 - **Estado en vivo**: el agente publica el bloque `pineal` en `~/.quantum_organism_agent/state.json` y el widget lo muestra.
+
+---
+
+## 🛡️ Antimalware: magic numbers, polyglots y bombas
+
+`quantum_antimalware.py` no se queda solo en patrones de texto:
+
+- **Firma real vs extensión**: detecta un `.jpg` que en realidad sea ELF, PE, script, ZIP, PDF u otra imagen, usando magic numbers (`FF D8 FF`, `89 50 4E 47…`, `7F ELF`, `PK…`, etc.).
+- **Imágenes armadas / polyglots**: busca PHP (`<?php` o short-echo con carga peligrosa), binarios ELF, shebangs y firmas ZIP/PDF/RAR/7z incrustadas; detecta datos apilados tras el `FFD9` (EOI) de JPEG o tras `IEND` en PNG.
+- **Bombas de descompresión**: lee las dimensiones de la cabecera sin decodificar la imagen; un PNG/JPEG de pocos bytes que declara 60.000×60.000 px se marca como crítico y se pone en cuarentena. También revisa metadatos de ZIP en busca de ratios de expansión abusivos.
+- **Dónde audita**: `/tmp`, `/dev/shm`, `/var/tmp`, y los archivos de `~/Descargas` y `~/Downloads` (hasta 250 recientes por pasada, lecturas acotadas de 256 KB de cabecera + 64 KB de cola; no ejecuta ni descomprime nada).
+- **ClamAV**: si `clamdscan`/`clamscan` está disponible, se usa además el motor de firmas de malware conocido (p. ej. ClamAV 1.4.6 con 28.000+ firmas) sobre temporales y descargas.
+
+```bash
+# Analizar un archivo sospechoso sin moverlo ni ponerlo en cuarentena
+python3 quantum_antimalware.py --analizar sospechoso.jpg
+
+# Escaneo completo con resumen
+python3 quantum_antimalware.py
+python3 quantum_antimalware.py --json
+```
 
 ---
 
