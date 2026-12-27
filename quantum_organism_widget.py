@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Widget de escritorio del Quantum Organism — panel de salud y mejora del sistema (GTK3).
+"""Widget de escritorio del Quantum Organism — panel de diagnóstico y mejora (GTK3).
 
-Muestra la puntuación de salud del sistema, métricas reales (CPU, RAM, disco,
-temperatura, GPU), gobernador/EPP, amenazas de seguridad, optimizaciones
-pendientes/aplicadas, última mejora y el pulso de la glándula pineal.
+Complementa a los widgets de recursos (CPU/RAM/disco/GPU): aquí se muestra lo
+que aporta el Quantum Organism como herramienta de mejora del sistema:
+salud 0-100, diagnóstico y problemas, ajustes activos del SO (gobernador, EPP,
+swappiness, vfs_cache_pressure, dirty_ratio), optimizaciones pendientes y
+aplicadas, última mejora, seguridad (amenazas, cuarentena, ClamAV) y el pulso
+de la glándula pineal.
 
 Lee ~/.quantum_organism_agent/state.json que publica el agente autónomo.
 """
@@ -44,8 +47,7 @@ window { background-color: transparent; }
 .apagado { font-size: 11px; font-weight: 600; color: #FF453A; }
 .alerta { font-size: 11px; font-weight: 600; color: #FF453A; }
 progressbar trough { background-color: rgba(255, 255, 255, 0.10); border-radius: 3px; min-height: 5px; border: none; }
-progressbar progress { background-color: #8E8EF0; border-radius: 3px; min-height: 5px; }
-progressbar.pineal progress { background-color: #C59CFF; }
+progressbar.pineal progress { background-color: #C59CFF; border-radius: 3px; min-height: 5px; }
 """
 
 
@@ -97,59 +99,18 @@ class WidgetOrganismo(Gtk.Window):
         self.lbl_estado.set_halign(Gtk.Align.CENTER)
         tarjeta.pack_start(self.lbl_estado, False, False, 0)
 
-        # ── Métricas reales del sistema ─────────────────────────────
-        self.lbl_cap_sys = Gtk.Label(label="sistema")
-        self.lbl_cap_sys.get_style_context().add_class("cap")
-        self.lbl_cap_sys.set_halign(Gtk.Align.START)
-        tarjeta.pack_start(self.lbl_cap_sys, False, False, 0)
-
-        grid = Gtk.Grid(column_spacing=8, row_spacing=4)
-        tarjeta.pack_start(grid, False, False, 0)
-
-        self.barras_sys = {}
-        self.valores_sys = {}
-        filas_barras = [("CPU", "cpu"), ("RAM", "ram"), ("Disco", "disco"),
-                        ("Temp", "temp"), ("GPU", "gpu")]
-        for i, (texto, clave) in enumerate(filas_barras):
-            etiqueta = Gtk.Label(label=texto)
-            etiqueta.get_style_context().add_class("stat")
-            etiqueta.set_halign(Gtk.Align.START)
-            grid.attach(etiqueta, 0, i, 1, 1)
-
-            barra = Gtk.ProgressBar()
-            barra.set_hexpand(True)
-            barra.set_valign(Gtk.Align.CENTER)
-            grid.attach(barra, 1, i, 1, 1)
-
-            valor = Gtk.Label(label="--")
-            valor.get_style_context().add_class("value")
-            valor.set_halign(Gtk.Align.END)
-            valor.set_size_request(40, -1)
-            grid.attach(valor, 2, i, 1, 1)
-            self.barras_sys[clave] = barra
-            self.valores_sys[clave] = valor
-
-        fila = len(filas_barras)
-        for texto, attr in (("Gobernador", "lbl_gob"), ("EPP", "lbl_epp"),
-                            ("Amenazas", "lbl_amenazas"),
-                            ("Pendientes", "lbl_pend"),
-                            ("Aplicadas", "lbl_aplicadas")):
-            etiqueta = Gtk.Label(label=texto)
-            etiqueta.get_style_context().add_class("stat")
-            etiqueta.set_halign(Gtk.Align.START)
-            grid.attach(etiqueta, 0, fila, 1, 1)
-            valor = Gtk.Label(label="--")
-            valor.get_style_context().add_class("value")
-            valor.set_halign(Gtk.Align.END)
-            grid.attach(valor, 2, fila, 1, 1)
-            setattr(self, attr, valor)
-            fila += 1
+        # ── Diagnóstico ─────────────────────────────────────────────
+        self.lbl_cap_diag = Gtk.Label(label="diagnóstico")
+        self.lbl_cap_diag.get_style_context().add_class("cap")
+        self.lbl_cap_diag.set_halign(Gtk.Align.START)
+        tarjeta.pack_start(self.lbl_cap_diag, False, False, 0)
 
         self.lbl_diag = Gtk.Label(label="diagnóstico: --")
         self.lbl_diag.get_style_context().add_class("stat")
         self.lbl_diag.set_halign(Gtk.Align.START)
+        self.lbl_diag.set_line_wrap(True)
+        self.lbl_diag.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
         self.lbl_diag.set_max_width_chars(28)
-        self.lbl_diag.set_ellipsize(Pango.EllipsizeMode.END)
         tarjeta.pack_start(self.lbl_diag, False, False, 0)
 
         self.lbl_ultima = Gtk.Label(label="última mejora: --")
@@ -159,7 +120,61 @@ class WidgetOrganismo(Gtk.Window):
         self.lbl_ultima.set_ellipsize(Pango.EllipsizeMode.END)
         tarjeta.pack_start(self.lbl_ultima, False, False, 0)
 
-        # ── Glándula pineal virtual (datos calibrados del agente) ──
+        # ── Ajustes y optimizaciones del SO ─────────────────────────
+        self.lbl_cap_opt = Gtk.Label(label="optimización")
+        self.lbl_cap_opt.get_style_context().add_class("cap")
+        self.lbl_cap_opt.set_halign(Gtk.Align.START)
+        tarjeta.pack_start(self.lbl_cap_opt, False, False, 0)
+
+        grid = Gtk.Grid(column_spacing=8, row_spacing=4)
+        grid.set_hexpand(True)
+        tarjeta.pack_start(grid, False, True, 0)
+        self.campos = {}
+        fila = 0
+        for texto, clave in (("Gobernador", "gob"), ("EPP", "epp"),
+                             ("Swappiness", "swappiness"),
+                             ("vfs_cache", "vfs"),
+                             ("Dirty ratio", "dirty"),
+                             ("Pendientes", "pend"),
+                             ("Aplicadas", "aplicadas")):
+            etiqueta = Gtk.Label(label=texto)
+            etiqueta.get_style_context().add_class("stat")
+            etiqueta.set_halign(Gtk.Align.START)
+            grid.attach(etiqueta, 0, fila, 1, 1)
+            valor = Gtk.Label(label="--")
+            valor.get_style_context().add_class("value")
+            valor.set_halign(Gtk.Align.END)
+            valor.set_hexpand(True)
+            grid.attach(valor, 1, fila, 1, 1)
+            self.campos[clave] = valor
+            fila += 1
+
+        # ── Seguridad ───────────────────────────────────────────────
+        self.lbl_cap_seg = Gtk.Label(label="seguridad")
+        self.lbl_cap_seg.get_style_context().add_class("cap")
+        self.lbl_cap_seg.set_halign(Gtk.Align.START)
+        tarjeta.pack_start(self.lbl_cap_seg, False, False, 0)
+
+        grid_s = Gtk.Grid(column_spacing=8, row_spacing=4)
+        grid_s.set_hexpand(True)
+        tarjeta.pack_start(grid_s, False, True, 0)
+        fila = 0
+        for texto, clave in (("Amenazas", "amenazas"),
+                             ("Cuarentena", "cuarentena"),
+                             ("ClamAV", "clamav")):
+            etiqueta = Gtk.Label(label=texto)
+            etiqueta.get_style_context().add_class("stat")
+            etiqueta.set_halign(Gtk.Align.START)
+            grid_s.attach(etiqueta, 0, fila, 1, 1)
+            valor = Gtk.Label(label="--")
+            valor.get_style_context().add_class("value")
+            valor.set_halign(Gtk.Align.END)
+            valor.set_hexpand(True)
+            grid_s.attach(valor, 1, fila, 1, 1)
+            self.campos[clave] = valor
+            fila += 1
+
+        # ── Glándula pineal virtual ─────────────────────────────────
         sep_p = Gtk.Box()
         sep_p.get_style_context().add_class("sep")
         tarjeta.pack_start(sep_p, False, False, 4)
@@ -313,6 +328,11 @@ class WidgetOrganismo(Gtk.Window):
             except Exception:
                 return "--"
 
+        def _val(v):
+            if v is None or v == "":
+                return "--"
+            return str(v)
+
         # Puntuación de salud del sistema
         ctx_score = self.lbl_score.get_style_context()
         for cls in ("salud-ok", "salud-aviso", "salud-malo"):
@@ -343,91 +363,27 @@ class WidgetOrganismo(Gtk.Window):
             ctx.remove_class("vivo")
             ctx.add_class("apagado")
 
-        # Métricas reales: CPU, RAM, disco, temperatura máxima y GPU
-        temps = sis.get("temperaturas_c") or []
-        try:
-            temp_max = max(float(x) for x in temps)
-        except Exception:
-            temp_max = None
-        uso_cpu = sis.get("uso_cpu_pct")
-        gpu = sis.get("gpu") or {}
-        gpu_util = gpu.get("utilizacion_pct") if gpu.get("disponible") else None
-
-        def _pct(v):
-            try:
-                return f"{float(v):.0f}%"
-            except Exception:
-                return "--"
-
-        datos = {
-            "cpu": ((float(uso_cpu) if uso_cpu is not None else 0.0) / 100.0,
-                    _pct(uso_cpu) if uso_cpu is not None else "--"),
-            "ram": ((float(sis.get("mem_uso_pct") or 0.0)) / 100.0,
-                    _pct(sis.get("mem_uso_pct"))),
-            "disco": ((float(sis.get("disco_uso_pct") or 0.0)) / 100.0,
-                      _pct(sis.get("disco_uso_pct"))),
-            "temp": ((temp_max or 0.0) / 100.0,
-                     f"{temp_max:.0f}°C" if temp_max is not None else "--"),
-            "gpu": ((float(gpu_util) if gpu_util is not None else 0.0) / 100.0,
-                    _pct(gpu_util) if gpu_util is not None else "--"),
-        }
-        for clave, (frac, txt) in datos.items():
-            self.barras_sys[clave].set_fraction(
-                max(0.0, min(1.0, frac)) if fresco else 0.0)
-            self.valores_sys[clave].set_text(txt if fresco else "--")
-        ctx_t = self.valores_sys["temp"].get_style_context()
-        if fresco and temp_max is not None and temp_max >= 85.0:
-            ctx_t.add_class("alerta")
-        else:
-            ctx_t.remove_class("alerta")
-
-        # Gobernador, EPP y contadores de seguridad / optimización
-        gov = str(sis.get("governor") or "--") if fresco else "--"
-        self.lbl_gob.set_text({
-            "performance": "perf", "powersave": "powersave",
-            "schedutil": "schedutil", "ondemand": "ondemand",
-        }.get(gov, gov))
-        epp = str(sis.get("epp") or "--") if fresco else "--"
-        self.lbl_epp.set_text({
-            "performance": "perf", "balance_performance": "bal-perf",
-            "balance_power": "bal-power", "power": "power",
-        }.get(epp, epp))
-
-        amenazas = int(seg.get("amenazas", 0) or 0) if fresco else 0
-        self.lbl_amenazas.set_text(str(amenazas) if fresco else "--")
-        ctx_a = self.lbl_amenazas.get_style_context()
-        if fresco and amenazas > 0:
-            ctx_a.add_class("alerta")
-        else:
-            ctx_a.remove_class("alerta")
-
-        pend = int(sis.get("mejoras_pendientes", len(sis.get("plan") or [])) or 0) if fresco else 0
-        self.lbl_pend.set_text(str(pend) if fresco else "--")
-        ctx_p = self.lbl_pend.get_style_context()
-        if fresco and pend > 0:
-            ctx_p.add_class("alerta")
-        else:
-            ctx_p.remove_class("alerta")
-
-        aplicadas = int(sis.get("mejoras_aplicadas", 0) or 0) if fresco else 0
-        self.lbl_aplicadas.set_text(str(aplicadas) if fresco else "--")
-
-        # Diagnóstico: primer problema de salud o "sin incidencias"
+        # Diagnóstico: hasta 2 problemas relevantes o "sin incidencias"
         ctx_d = self.lbl_diag.get_style_context()
         ctx_d.remove_class("alerta")
         ctx_d.remove_class("vivo")
         if fresco:
             probs = salud.get("problemas") or []
             if probs:
-                pr = probs[0]
-                self.lbl_diag.set_text(f"⚠ {pr.get('titulo', '')}: {pr.get('detalle', '')}")
-                if pr.get("severidad") in ("alta", "critica"):
+                lineas = [f"⚠ {p.get('titulo', '')}: {p.get('detalle', '')}" for p in probs[:2]]
+                self.lbl_diag.set_text("\n".join(lineas))
+                self.lbl_diag.set_tooltip_text(
+                    "\n".join(f"[{p.get('severidad', '').upper()}] {p.get('titulo', '')}: "
+                              f"{p.get('detalle', '')}" for p in probs))
+                if any(p.get("severidad") in ("alta", "critica") for p in probs):
                     ctx_d.add_class("alerta")
             else:
                 self.lbl_diag.set_text("✓ sin incidencias detectadas")
+                self.lbl_diag.set_tooltip_text(None)
                 ctx_d.add_class("vivo")
         else:
             self.lbl_diag.set_text("diagnóstico: --")
+            self.lbl_diag.set_tooltip_text(None)
 
         # Última mejora aplicada
         ultimas = sis.get("ultimas_mejoras") or []
@@ -436,8 +392,79 @@ class WidgetOrganismo(Gtk.Window):
             self.lbl_ultima.set_text(
                 f"última mejora: {u.get('titulo', '--')} "
                 f"{u.get('actual', '')}→{u.get('objetivo', '')}")
+            self.lbl_ultima.set_tooltip_text(
+                f"{u.get('titulo', '')}: {u.get('actual', '')} → {u.get('objetivo', '')}\n"
+                f"{u.get('motivo', '')}")
         else:
             self.lbl_ultima.set_text("última mejora: --")
+            self.lbl_ultima.set_tooltip_text(None)
+
+        # Ajustes activos del SO y optimizaciones
+        gov = str(sis.get("governor") or "--") if fresco else "--"
+        self.campos["gob"].set_text({
+            "performance": "perf", "powersave": "powersave",
+            "schedutil": "schedutil", "ondemand": "ondemand",
+        }.get(gov, gov))
+        epp = str(sis.get("epp") or "--") if fresco else "--"
+        self.campos["epp"].set_text({
+            "performance": "perf", "balance_performance": "bal-perf",
+            "balance_power": "bal-power", "power": "power",
+        }.get(epp, epp))
+        self.campos["swappiness"].set_text(
+            _val(sis.get("swappiness")) if fresco else "--")
+        self.campos["vfs"].set_text(
+            _val(sis.get("vfs_cache_pressure")) if fresco else "--")
+        self.campos["dirty"].set_text(
+            _val(sis.get("dirty_ratio")) if fresco else "--")
+        pend = int(sis.get("mejoras_pendientes", len(sis.get("plan") or [])) or 0) if fresco else 0
+        self.campos["pend"].set_text(str(pend) if fresco else "--")
+        ctx_p = self.campos["pend"].get_style_context()
+        if fresco and pend > 0:
+            ctx_p.add_class("alerta")
+        else:
+            ctx_p.remove_class("alerta")
+        aplicadas = int(sis.get("mejoras_aplicadas", 0) or 0) if fresco else 0
+        self.campos["aplicadas"].set_text(str(aplicadas) if fresco else "--")
+
+        # Seguridad: amenazas, cuarentena y estado de ClamAV
+        amenazas = int(seg.get("amenazas", 0) or 0) if fresco else 0
+        self.campos["amenazas"].set_text(str(amenazas) if fresco else "--")
+        ctx_a = self.campos["amenazas"].get_style_context()
+        if fresco and amenazas > 0:
+            ctx_a.add_class("alerta")
+        else:
+            ctx_a.remove_class("alerta")
+        cuarentena = int(seg.get("cuarentena", 0) or 0) if fresco else 0
+        self.campos["cuarentena"].set_text(str(cuarentena) if fresco else "--")
+        ctx_c = self.campos["cuarentena"].get_style_context()
+        if fresco and cuarentena > 0:
+            ctx_c.add_class("alerta")
+        else:
+            ctx_c.remove_class("alerta")
+        clam = seg.get("clamav") or {}
+        ctx_cl = self.campos["clamav"].get_style_context()
+        ctx_cl.remove_class("alerta")
+        if fresco:
+            if clam.get("disponible"):
+                firmas = clam.get("firmas")
+                if isinstance(firmas, (int, float)):
+                    txt = f"{float(firmas) / 1000.0:.1f}k firmas"
+                else:
+                    txt = str(clam.get("motor") or "activo")
+                self.campos["clamav"].set_text(txt)
+                self.campos["clamav"].set_tooltip_text(
+                    f"{clam.get('motor')} · {clam.get('version')} · "
+                    f"firmas {clam.get('firmas')} · {clam.get('fecha_firmas')}")
+                if clam.get("error"):
+                    ctx_cl.add_class("alerta")
+                    self.campos["clamav"].set_tooltip_text(
+                        f"error: {clam.get('error')} · {self.campos['clamav'].get_tooltip_text() or ''}")
+            else:
+                self.campos["clamav"].set_text("no disp.")
+                self.campos["clamav"].set_tooltip_text("ClamAV no detectado")
+        else:
+            self.campos["clamav"].set_text("--")
+            self.campos["clamav"].set_tooltip_text(None)
 
         # Glándula pineal virtual (melatonina, luz, fase, calibración)
         pineal = est.get("pineal") or org.get("pineal") or {}

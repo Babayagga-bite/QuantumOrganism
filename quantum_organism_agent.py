@@ -561,6 +561,8 @@ class AgenteAutonomo:
                 "disco_libre_gb": mr.get("disco_libre_gb"),
                 "swappiness": mr.get("swappiness"),
                 "vfs_cache_pressure": mr.get("vfs_cache_pressure"),
+                "dirty_ratio": mr.get("dirty_ratio"),
+                "dirty_background_ratio": mr.get("dirty_background_ratio"),
                 "epp": mr.get("epp"),
                 "no_turbo": mr.get("no_turbo"),
                 "max_perf_pct": mr.get("max_perf_pct"),
