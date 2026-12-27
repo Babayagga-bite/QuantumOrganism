@@ -1426,6 +1426,29 @@ class SistemaOptimizacionOS:
         except Exception:
             pass
 
+    def _ruta_marca_termica(self) -> str:
+        base = os.path.expanduser("~/.quantum_organism_os")
+        try:
+            os.makedirs(base, exist_ok=True)
+        except Exception:
+            pass
+        return os.path.join(base, "thermal_baseline.json")
+
+    def _leer_marca_termica(self) -> dict:
+        try:
+            with open(self._ruta_marca_termica(), "r", encoding="utf-8") as fh:
+                d = json.load(fh)
+            return d if isinstance(d, dict) else {}
+        except Exception:
+            return {}
+
+    def _escribir_marca_termica(self, datos: dict) -> None:
+        try:
+            with open(self._ruta_marca_termica(), "w", encoding="utf-8") as fh:
+                json.dump(datos, fh, ensure_ascii=False, indent=1)
+        except Exception:
+            pass
+
     def _ejecutar_comando_sudo(self, cmd: list) -> tuple:
         """Ejecuta un comando con sudo -n (para nvidia-smi y similares)."""
         import subprocess
@@ -1531,7 +1554,28 @@ class SistemaOptimizacionOS:
         disp = r.get("governors_disponibles") or []
         temps = r.get("temperaturas_c") or []
         temp_max = max(temps) if temps else 0.0
-        caliente = temp_max >= 85.0
+        # Estado térmico con histéresis: activar a >=78 °C, restaurar a <=70 °C
+        marca_termica = self._leer_marca_termica()
+        perfil_actual = self._leer_archivo("/sys/firmware/acpi/platform_profile")
+        max_pct_actual = r.get("max_perf_pct")
+        turbo_actual = r.get("no_turbo")
+        base_max = marca_termica.get("max_perf_pct")
+        base_turbo = marca_termica.get("no_turbo")
+        base_perfil = marca_termica.get("platform_profile")
+        if base_max is None:
+            base_max = max_pct_actual
+        if base_turbo is None:
+            base_turbo = turbo_actual
+        if base_perfil is None:
+            base_perfil = perfil_actual
+        en_termico = bool(marca_termica) and (
+            (max_pct_actual is not None and base_max is not None
+             and max_pct_actual != base_max)
+            or (turbo_actual is not None and base_turbo is not None
+                and turbo_actual != base_turbo)
+            or (bool(perfil_actual) and bool(base_perfil)
+                and perfil_actual != base_perfil))
+        caliente = temp_max >= 78.0 or (en_termico and temp_max > 70.0)
         pc = r.get("postcuantica") or {}
         activo = bool(pc.get("procesando"))
         fuentes_txt = "; ".join(pc.get("fuentes", [])[:2])
@@ -1612,9 +1656,101 @@ class SistemaOptimizacionOS:
                     "impacto": "El planificador HWP de la CPU prioriza rendimiento o eficiencia según el organismo",
                 })
 
-        # Nota: el turbo boost de la CPU y el tope max_perf_pct NO se tocan: el
-        # agente nunca activa turbo ni sube el tope de P-states por encima de lo
-        # que dejó fijado el sistema.
+        # 1c) Protección térmica activa: tope de P-states, turbo y perfil de
+        #     plataforma. Se activa a >=78 °C y se restaura a <=70 °C.
+        activar_termico = temp_max >= 78.0
+        restaurar_termico = temp_max <= 70.0 and en_termico
+        if activar_termico and temp_max >= 88.0:
+            objetivo_max = 45
+            motivo_term = f"modo térmico crítico {temp_max:.0f} °C: limitar CPU al 45%"
+        elif activar_termico:
+            objetivo_max = 60
+            motivo_term = f"modo térmico {temp_max:.0f} °C: limitar CPU al 60%"
+        else:
+            objetivo_max = None
+            motivo_term = ""
+
+        ruta_max = "/sys/devices/system/cpu/intel_pstate/max_perf_pct"
+        if (objetivo_max is not None and max_pct_actual is not None
+                and objetivo_max != max_pct_actual and os.path.exists(ruta_max)):
+            acciones.append({
+                "id": "intel_max_perf_pct",
+                "titulo": "Limitar frecuencia máxima de CPU por temperatura",
+                "actual": max_pct_actual,
+                "objetivo": objetivo_max,
+                "motivo": motivo_term,
+                "nivel": "seguro",
+                "rutas": [ruta_max],
+                "impacto": "Menos vatios y menos calor con la misma carga",
+            })
+        elif (restaurar_termico and max_pct_actual is not None
+              and base_max is not None and max_pct_actual != base_max
+              and os.path.exists(ruta_max)):
+            acciones.append({
+                "id": "intel_max_perf_pct",
+                "titulo": "Restaurar frecuencia máxima de CPU",
+                "actual": max_pct_actual,
+                "objetivo": base_max,
+                "motivo": f"temperatura estable {temp_max:.0f} °C: restaurar rendimiento",
+                "nivel": "seguro",
+                "rutas": [ruta_max],
+                "impacto": "Recupera el tope de P-states original",
+            })
+
+        ruta_turbo = "/sys/devices/system/cpu/intel_pstate/no_turbo"
+        if turbo_actual is not None and os.path.exists(ruta_turbo):
+            if activar_termico and turbo_actual == 0:
+                acciones.append({
+                    "id": "intel_no_turbo",
+                    "titulo": "Desactivar turbo boost por temperatura",
+                    "actual": 0,
+                    "objetivo": 1,
+                    "motivo": f"modo térmico {temp_max:.0f} °C: sin turbo",
+                    "nivel": "seguro",
+                    "rutas": [ruta_turbo],
+                    "impacto": "Recorta los picos de frecuencia y temperatura",
+                })
+            elif restaurar_termico and base_turbo is not None and turbo_actual != base_turbo:
+                acciones.append({
+                    "id": "intel_no_turbo",
+                    "titulo": "Restaurar turbo boost",
+                    "actual": turbo_actual,
+                    "objetivo": base_turbo,
+                    "motivo": f"temperatura estable {temp_max:.0f} °C: restaurar rendimiento",
+                    "nivel": "seguro",
+                    "rutas": [ruta_turbo],
+                    "impacto": "Vuelve el turbo boost original",
+                })
+
+        ruta_perfil = "/sys/firmware/acpi/platform_profile"
+        if perfil_actual and os.path.exists(ruta_perfil):
+            disp_prof = (self._leer_archivo(
+                "/sys/firmware/acpi/platform_profile_choices") or "").split()
+            if activar_termico:
+                obj_prof = ("cool" if "cool" in disp_prof
+                            else ("quiet" if "quiet" in disp_prof else None))
+                if obj_prof and perfil_actual != obj_prof:
+                    acciones.append({
+                        "id": "platform_profile",
+                        "titulo": "Perfil de plataforma en modo frío",
+                        "actual": perfil_actual,
+                        "objetivo": obj_prof,
+                        "motivo": f"modo térmico {temp_max:.0f} °C: perfil {obj_prof}",
+                        "nivel": "seguro",
+                        "rutas": [ruta_perfil],
+                        "impacto": "El firmware prioriza eficiencia y refrigeración",
+                    })
+            elif restaurar_termico and base_perfil and perfil_actual != base_perfil:
+                acciones.append({
+                    "id": "platform_profile",
+                    "titulo": "Restaurar perfil de plataforma",
+                    "actual": perfil_actual,
+                    "objetivo": base_perfil,
+                    "motivo": f"temperatura estable {temp_max:.0f} °C: restaurar rendimiento",
+                    "nivel": "seguro",
+                    "rutas": [ruta_perfil],
+                    "impacto": "Vuelve el perfil de plataforma original",
+                })
 
         # 1e) GPU NVIDIA: persistencia del driver y relojes de inferencia
         gpu = r.get("gpu") or {}
@@ -1808,6 +1944,8 @@ class SistemaOptimizacionOS:
             return r.get("max_perf_pct") == acc["objetivo"]
         if aid == "intel_no_turbo":
             return r.get("no_turbo") == acc["objetivo"]
+        if aid == "platform_profile":
+            return self._leer_archivo("/sys/firmware/acpi/platform_profile") == acc["objetivo"]
         if aid == "gpu_persistencia":
             gpu = self._leer_gpu(forzar=True)
             return bool(gpu.get("persistencia")) == (acc["objetivo"] == "Enabled")
@@ -1884,6 +2022,21 @@ class SistemaOptimizacionOS:
                                   f"(mínimo {self._histeresis_s:.0f}s)")
                 resultados.append(res)
                 continue
+            # Guardar valores originales antes de tocar por primera vez la
+            # protección térmica, para poder restaurarlos al enfriar.
+            if (acc["id"] in ("intel_max_perf_pct", "intel_no_turbo", "platform_profile")
+                    and not self._leer_marca_termica()):
+                try:
+                    r0 = self.leer_metricas_reales()
+                    self._escribir_marca_termica({
+                        "max_perf_pct": r0.get("max_perf_pct"),
+                        "no_turbo": r0.get("no_turbo"),
+                        "platform_profile": self._leer_archivo(
+                            "/sys/firmware/acpi/platform_profile"),
+                        "ts": round(time.time(), 2),
+                    })
+                except Exception:
+                    pass
             valor = acc.get("valor_escritura", acc["objetivo"])
             ok_total = True
             detalle = []
@@ -2013,6 +2166,8 @@ class SistemaOptimizacionOS:
                 rutas = ["/sys/devices/system/cpu/intel_pstate/max_perf_pct"]
             elif aid == "intel_no_turbo":
                 rutas = ["/sys/devices/system/cpu/intel_pstate/no_turbo"]
+            elif aid == "platform_profile":
+                rutas = ["/sys/firmware/acpi/platform_profile"]
             elif aid == "gpu_persistencia":
                 flag = "1" if str(actual) == "Enabled" else "0"
                 ok, det = self._ejecutar_comando_sudo(["nvidia-smi", "-pm", flag])
