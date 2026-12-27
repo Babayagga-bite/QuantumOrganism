@@ -199,3 +199,39 @@ def test_organismo_calibra_pineal_y_no_alarma_de_dia():
     m = org.metricas()
     assert m["pineal"]["reloj_real"] is True
     assert m["pineal"]["temporada"] == "solsticio_invierno"
+
+
+def test_evaluar_salud_sistema_sano_y_deficiente():
+    org = QuantumOrganism(ConfigOrganismo(semilla=7, n_inicial=8))
+    sano = {
+        "nucleos": 8, "loadavg": (0.5, 0.5, 0.5),
+        "mem_uso_pct": 40.0, "mem_disponible_gb": 10.0,
+        "swap_usado_gb": 0.0, "disco_uso_pct": 50.0, "disco_libre_gb": 100.0,
+        "temperaturas_c": [45.0],
+        "gpu": {"disponible": True, "temperatura_c": 50.0},
+    }
+    sano_res = org.os_optimization.evaluar_salud(sano, [], {})
+    assert sano_res["puntuacion"] >= 95
+    assert sano_res["nivel"] == "excelente"
+    assert sano_res["problemas"] == []
+
+    malo = {
+        "nucleos": 8, "loadavg": (20.0, 20.0, 20.0),
+        "mem_uso_pct": 95.0, "mem_disponible_gb": 1.0,
+        "swap_usado_gb": 4.0, "disco_uso_pct": 96.0, "disco_libre_gb": 2.0,
+        "temperaturas_c": [95.0],
+        "gpu": {"disponible": True, "temperatura_c": 90.0},
+    }
+    malo_res = org.os_optimization.evaluar_salud(
+        malo, [{"titulo": "A"}, {"titulo": "B"}],
+        {"amenazas": 2, "criticas": 1, "altas": 1})
+    assert malo_res["puntuacion"] < 40
+    assert malo_res["nivel"] == "deficiente"
+    assert any(p["severidad"] == "critica" for p in malo_res["problemas"])
+    assert malo_res["metricas_clave"]["mejoras_pendientes"] == 2
+
+
+def test_os_histeresis_inicializada():
+    org = QuantumOrganism(ConfigOrganismo(semilla=7, n_inicial=8))
+    assert org.os_optimization._histeresis_s > 0
+    assert isinstance(org.os_optimization._ultimos_cambios, dict)

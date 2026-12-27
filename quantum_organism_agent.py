@@ -501,6 +501,10 @@ class AgenteAutonomo:
             plan = org.os_optimization.plan_de_mejoras()
         except Exception:
             mr, plan = {}, []
+        try:
+            salud = org.os_optimization.evaluar_salud(mr, plan, self.seguridad)
+        except Exception:
+            salud = {}
         hist_os = _leer_historial_os()
         pineal = dict(m.get("pineal") or {})
         try:
@@ -527,6 +531,7 @@ class AgenteAutonomo:
             },
             "organismo": m,
             "pineal": pineal,
+            "salud": salud,
             "conciencia": {
                 "nivel": round(c.nivel, 3),
                 "coeficiente_auto": round(c.coeficiente_auto, 3),
@@ -550,9 +555,12 @@ class AgenteAutonomo:
                 "mem_disponible_gb": mr.get("mem_disponible_gb"),
                 "mem_total_gb": mr.get("mem_total_gb"),
                 "mem_uso_pct": mr.get("mem_uso_pct"),
+                "swap_usado_gb": mr.get("swap_usado_gb"),
+                "swap_total_gb": mr.get("swap_total_gb"),
                 "disco_uso_pct": mr.get("disco_uso_pct"),
                 "disco_libre_gb": mr.get("disco_libre_gb"),
                 "swappiness": mr.get("swappiness"),
+                "vfs_cache_pressure": mr.get("vfs_cache_pressure"),
                 "epp": mr.get("epp"),
                 "no_turbo": mr.get("no_turbo"),
                 "max_perf_pct": mr.get("max_perf_pct"),

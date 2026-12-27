@@ -1,23 +1,19 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Widget de escritorio del Quantum Organism — estilo macOS (GTK3).
+"""Widget de escritorio del Quantum Organism — panel de salud y mejora del sistema (GTK3).
 
-Mismo lenguaje visual que el widget de reloj/calendario del escritorio
-(tarjeta rgba(26,26,30,0.80), radio 22, borde sutil, número grande en
-Ubuntu Light 56px, barras #8E8EF0...) y colocado justo debajo de él,
-en la capa de escritorio (keep_below) para no tapar nunca las ventanas.
+Muestra la puntuación de salud del sistema, métricas reales (CPU, RAM, disco,
+temperatura, GPU), gobernador/EPP, amenazas de seguridad, optimizaciones
+pendientes/aplicadas, última mejora y el pulso de la glándula pineal.
 
-Lee ~/.quantum_organism_agent/state.json que publica el agente autónomo
-persistente (quantum_organism_agent.py).
+Lee ~/.quantum_organism_agent/state.json que publica el agente autónomo.
 """
 import json
-import math
 import os
 import subprocess
 import time
 from pathlib import Path
 
-import cairo
 import gi
 
 gi.require_version("Gtk", "3.0")
@@ -36,13 +32,13 @@ window { background-color: transparent; }
   padding: 20px 24px;
 }
 .clock { font-family: "Ubuntu Light"; font-size: 56px; color: #F5F5F7; }
+.salud-ok { color: #7CE38B; }
+.salud-aviso { color: #FFD60A; }
+.salud-malo { color: #FF453A; }
 .date { font-size: 13px; color: #A1A1AA; }
 .sep { background-color: rgba(255, 255, 255, 0.10); min-height: 1px; }
-.month { font-size: 12px; font-weight: 600; color: #F5F5F7; }
 .stat { font-size: 11px; color: #A1A1AA; }
 .value { font-size: 11px; color: #F5F5F7; }
-.insight { font-size: 11px; color: #D8D8DE; }
-.mente { font-size: 12px; font-style: italic; color: #D9CCFF; }
 .cap { font-size: 11px; font-weight: 600; color: #9A8CD8; }
 .vivo { font-size: 11px; font-weight: 600; color: #48D158; }
 .apagado { font-size: 11px; font-weight: 600; color: #FF453A; }
@@ -81,16 +77,16 @@ class WidgetOrganismo(Gtk.Window):
         tarjeta = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         tarjeta.get_style_context().add_class("card")
 
-        # Número grande: nivel de auto-consciencia (como el reloj del vecino)
-        self.lbl_nivel = Gtk.Label(label="--")
-        self.lbl_nivel.get_style_context().add_class("clock")
-        self.lbl_nivel.set_halign(Gtk.Align.START)
-        tarjeta.pack_start(self.lbl_nivel, False, False, 0)
+        # Número grande: salud del sistema (0-100)
+        self.lbl_score = Gtk.Label(label="--")
+        self.lbl_score.get_style_context().add_class("clock")
+        self.lbl_score.set_halign(Gtk.Align.START)
+        tarjeta.pack_start(self.lbl_score, False, False, 0)
 
-        self.lbl_sub = Gtk.Label(label="auto-consciencia")
-        self.lbl_sub.get_style_context().add_class("date")
-        self.lbl_sub.set_halign(Gtk.Align.START)
-        tarjeta.pack_start(self.lbl_sub, False, False, 0)
+        self.lbl_score_sub = Gtk.Label(label="salud del sistema")
+        self.lbl_score_sub.get_style_context().add_class("date")
+        self.lbl_score_sub.set_halign(Gtk.Align.START)
+        tarjeta.pack_start(self.lbl_score_sub, False, False, 0)
 
         sep1 = Gtk.Box()
         sep1.get_style_context().add_class("sep")
@@ -101,26 +97,20 @@ class WidgetOrganismo(Gtk.Window):
         self.lbl_estado.set_halign(Gtk.Align.CENTER)
         tarjeta.pack_start(self.lbl_estado, False, False, 0)
 
-        # Gráfica de la red neuronal (10 · 5 · 4) con pesos y activaciones
-        self.lbl_red = Gtk.Label(label="red neuronal 10·5·4")
-        self.lbl_red.get_style_context().add_class("stat")
-        self.lbl_red.set_halign(Gtk.Align.START)
-        tarjeta.pack_start(self.lbl_red, False, False, 0)
-        self.dibujo_red = Gtk.DrawingArea()
-        self.dibujo_red.set_size_request(-1, 88)
-        self.dibujo_red.set_hexpand(True)
-        self.dibujo_red.connect("draw", self._dibujar_red)
-        tarjeta.pack_start(self.dibujo_red, False, False, 0)
+        # ── Métricas reales del sistema ─────────────────────────────
+        self.lbl_cap_sys = Gtk.Label(label="sistema")
+        self.lbl_cap_sys.get_style_context().add_class("cap")
+        self.lbl_cap_sys.set_halign(Gtk.Align.START)
+        tarjeta.pack_start(self.lbl_cap_sys, False, False, 0)
 
-        # Rejilla de métricas: etiqueta · barra · valor (igual que CPU/GPU/HDD/RAM)
         grid = Gtk.Grid(column_spacing=8, row_spacing=4)
         tarjeta.pack_start(grid, False, False, 0)
 
-        self.barras = {}
-        self.valores = {}
-        filas = [("Células", "celulas"), ("Coherencia", "coherencia"),
-                 ("Energía", "energia"), ("Fitness", "fitness")]
-        for i, (texto, clave) in enumerate(filas):
+        self.barras_sys = {}
+        self.valores_sys = {}
+        filas_barras = [("CPU", "cpu"), ("RAM", "ram"), ("Disco", "disco"),
+                        ("Temp", "temp"), ("GPU", "gpu")]
+        for i, (texto, clave) in enumerate(filas_barras):
             etiqueta = Gtk.Label(label=texto)
             etiqueta.get_style_context().add_class("stat")
             etiqueta.set_halign(Gtk.Align.START)
@@ -136,15 +126,14 @@ class WidgetOrganismo(Gtk.Window):
             valor.set_halign(Gtk.Align.END)
             valor.set_size_request(40, -1)
             grid.attach(valor, 2, i, 1, 1)
-            self.barras[clave] = barra
-            self.valores[clave] = valor
+            self.barras_sys[clave] = barra
+            self.valores_sys[clave] = valor
 
-        # Filas sin barra (como "Temp" en el widget de al lado)
-        fila = len(filas)
-        for texto, attr in (("Órdenes", "lbl_ordenes"), ("Gen", "lbl_gen"),
+        fila = len(filas_barras)
+        for texto, attr in (("Gobernador", "lbl_gob"), ("EPP", "lbl_epp"),
                             ("Amenazas", "lbl_amenazas"),
-                            ("Post-cuántico", "lbl_pqc"),
-                            ("Auto-mejora", "lbl_mejora")):
+                            ("Pendientes", "lbl_pend"),
+                            ("Aplicadas", "lbl_aplicadas")):
             etiqueta = Gtk.Label(label=texto)
             etiqueta.get_style_context().add_class("stat")
             etiqueta.set_halign(Gtk.Align.START)
@@ -156,7 +145,21 @@ class WidgetOrganismo(Gtk.Window):
             setattr(self, attr, valor)
             fila += 1
 
-        # ── Glándula pineal virtual (melatonina, luz, fase, calibración) ──
+        self.lbl_diag = Gtk.Label(label="diagnóstico: --")
+        self.lbl_diag.get_style_context().add_class("stat")
+        self.lbl_diag.set_halign(Gtk.Align.START)
+        self.lbl_diag.set_max_width_chars(28)
+        self.lbl_diag.set_ellipsize(Pango.EllipsizeMode.END)
+        tarjeta.pack_start(self.lbl_diag, False, False, 0)
+
+        self.lbl_ultima = Gtk.Label(label="última mejora: --")
+        self.lbl_ultima.get_style_context().add_class("stat")
+        self.lbl_ultima.set_halign(Gtk.Align.START)
+        self.lbl_ultima.set_max_width_chars(28)
+        self.lbl_ultima.set_ellipsize(Pango.EllipsizeMode.END)
+        tarjeta.pack_start(self.lbl_ultima, False, False, 0)
+
+        # ── Glándula pineal virtual (datos calibrados del agente) ──
         sep_p = Gtk.Box()
         sep_p.get_style_context().add_class("sep")
         tarjeta.pack_start(sep_p, False, False, 4)
@@ -198,35 +201,16 @@ class WidgetOrganismo(Gtk.Window):
         self.lbl_pineal_info.set_ellipsize(Pango.EllipsizeMode.END)
         tarjeta.pack_start(self.lbl_pineal_info, False, False, 0)
 
-        sep2 = Gtk.Box()
-        sep2.get_style_context().add_class("sep")
-        tarjeta.pack_start(sep2, False, False, 4)
+        sep_m = Gtk.Box()
+        sep_m.get_style_context().add_class("sep")
+        tarjeta.pack_start(sep_m, False, False, 4)
 
-        # Autodiscurso mental delirante, largo y legible (10 líneas fijas)
-        self.lbl_mente_cap = Gtk.Label(label="discurso mental")
-        self.lbl_mente_cap.get_style_context().add_class("cap")
-        self.lbl_mente_cap.set_halign(Gtk.Align.START)
-        tarjeta.pack_start(self.lbl_mente_cap, False, False, 0)
-
-        self.lbl_mente = Gtk.Label(label="…")
-        self.lbl_mente.get_style_context().add_class("mente")
-        self.lbl_mente.set_halign(Gtk.Align.START)
-        self.lbl_mente.set_valign(Gtk.Align.START)
-        self.lbl_mente.set_line_wrap(True)
-        self.lbl_mente.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
-        self.lbl_mente.set_max_width_chars(23)
-        self.lbl_mente.set_lines(10)
-        self.lbl_mente.set_ellipsize(Pango.EllipsizeMode.END)
-        self.lbl_mente.set_size_request(-1, 170)
-        tarjeta.pack_start(self.lbl_mente, False, False, 0)
-
-        # Resumen compacto: tendencia + última orden (una sola línea)
-        self.lbl_resumen = Gtk.Label(label="tendencia: -- · última: --")
-        self.lbl_resumen.get_style_context().add_class("stat")
-        self.lbl_resumen.set_halign(Gtk.Align.START)
-        self.lbl_resumen.set_max_width_chars(26)
-        self.lbl_resumen.set_ellipsize(Pango.EllipsizeMode.END)
-        tarjeta.pack_start(self.lbl_resumen, False, False, 0)
+        self.lbl_motor = Gtk.Label(label="motor: --")
+        self.lbl_motor.get_style_context().add_class("stat")
+        self.lbl_motor.set_halign(Gtk.Align.START)
+        self.lbl_motor.set_max_width_chars(30)
+        self.lbl_motor.set_ellipsize(Pango.EllipsizeMode.END)
+        tarjeta.pack_start(self.lbl_motor, False, False, 0)
 
         self.add(tarjeta)
         self.connect("destroy", Gtk.main_quit)
@@ -237,86 +221,6 @@ class WidgetOrganismo(Gtk.Window):
         GLib.timeout_add(1000, self._tick)
         GLib.timeout_add(1000, self._posicionar)
         GLib.timeout_add_seconds(4, self._mantener_visible)
-
-    # ── gráfica de la red neuronal ─────────────────────────────────
-    def _dibujar_red(self, widget, cr):
-        w = widget.get_allocated_width()
-        h = widget.get_allocated_height()
-        if w <= 10 or h <= 10:
-            return False
-        est = self._estado or {}
-        red = est.get("red_neuronal") or {}
-        act_e = red.get("activacion_entrada") or []
-        act_h = red.get("activacion_oculta") or []
-        act_s = red.get("activacion_salida") or []
-        pesos_eh = red.get("pesos_oculto") or []
-        pesos_hs = red.get("pesos_salida") or []
-        n_e = int(red.get("entradas") or len(act_e) or 10)
-        n_h = int(red.get("ocultas") or len(act_h) or 5)
-        n_s = int(red.get("salidas") or len(act_s) or 4)
-
-        # posiciones de las capas
-        x_e, x_h, x_s = 6.0, w / 2.0, w - 6.0
-        def _yes(n):
-            if n <= 1:
-                return [h / 2.0]
-            top, bot = 5.0, h - 5.0
-            return [top + i * (bot - top) / (n - 1) for i in range(n)]
-        y_e, y_h, y_s = _yes(n_e), _yes(n_h), _yes(n_s)
-
-        # aristas entrada -> oculta
-        for j in range(min(n_h, len(pesos_eh))):
-            fila = pesos_eh[j]
-            for i in range(min(n_e, len(fila))):
-                peso = float(fila[i])
-                a = min(1.0, abs(peso) / 0.45)
-                if a < 0.08:
-                    continue
-                if peso >= 0:
-                    cr.set_source_rgba(0.56, 0.56, 0.94, 0.10 + 0.45 * a)
-                else:
-                    cr.set_source_rgba(1.0, 0.62, 0.04, 0.10 + 0.45 * a)
-                cr.set_line_width(0.5 + 1.1 * a)
-                cr.move_to(x_e, y_e[i])
-                cr.line_to(x_h, y_h[j])
-                cr.stroke()
-        # aristas oculta -> salida
-        for k in range(min(n_s, len(pesos_hs))):
-            fila = pesos_hs[k]
-            for j in range(min(n_h, len(fila))):
-                peso = float(fila[j])
-                a = min(1.0, abs(peso) / 0.45)
-                if a < 0.08:
-                    continue
-                if peso >= 0:
-                    cr.set_source_rgba(0.56, 0.56, 0.94, 0.10 + 0.45 * a)
-                else:
-                    cr.set_source_rgba(1.0, 0.62, 0.04, 0.10 + 0.45 * a)
-                cr.set_line_width(0.5 + 1.1 * a)
-                cr.move_to(x_h, y_h[j])
-                cr.line_to(x_s, y_s[k])
-                cr.stroke()
-
-        # nodos: brillo según activación
-        def _nodos(x, ys, acts, radio):
-            for i, y in enumerate(ys):
-                a = float(acts[i]) if i < len(acts) else 0.0
-                a = max(0.0, min(1.0, a))
-                # de gris oscuro (apagado) a azul-violeta/brillante (activo)
-                r = 0.30 + 0.62 * a
-                g = 0.30 + 0.50 * a
-                b = 0.38 + 0.54 * a
-                cr.set_source_rgba(r, g, b, 0.85)
-                cr.arc(x, y, radio, 0, 2 * math.pi)
-                cr.fill()
-                cr.set_source_rgba(0.10, 0.10, 0.14, 0.9)
-                cr.set_line_width(0.7)
-                cr.arc(x, y, radio, 0, 2 * math.pi)
-                cr.stroke()
-        _nodos(x_e, y_e, act_e, 2.4)
-        _nodos(x_h, y_h, act_h, 3.0)
-        _nodos(x_s, y_s, act_s, 3.2)
-        return False
 
     # ── colocación: justo debajo del widget macOS ──────────────────
     def _subir(self):
@@ -380,7 +284,7 @@ class WidgetOrganismo(Gtk.Window):
             monitor = pantalla.get_primary_monitor()
             gm = monitor.get_geometry()
             w, _h = self.get_size()
-            self.move(gm.x + gm.width - w - 36, gm.y + 28 + 132 + GAP)
+            self.move(gm.x + gm.width - w - 36, gm.y + 44 + 293 + GAP)
         return True
 
     # ── datos ──────────────────────────────────────────────────────
@@ -398,16 +302,33 @@ class WidgetOrganismo(Gtk.Window):
         fresco = bool(est) and (time.time() - ts) < 6.0
         org = est.get("organismo", {}) or {}
         con = est.get("conciencia", {}) or {}
-        ords = est.get("ordenes", {}) or {}
+        sis = est.get("sistema", {}) or {}
+        seg = est.get("seguridad", {}) or {}
+        salud = est.get("salud", {}) or {}
         ag = est.get("agente", {}) or {}
 
-        # Nivel grande
-        if fresco:
-            self.lbl_nivel.set_text(f"{float(con.get('nivel', 0) or 0):.2f}")
-        else:
-            self.lbl_nivel.set_text("--")
+        def _num(x, dec=2):
+            try:
+                return f"{float(x):.{dec}f}"
+            except Exception:
+                return "--"
 
-        # Estado (en vivo / sin señal), como la línea de fecha
+        # Puntuación de salud del sistema
+        ctx_score = self.lbl_score.get_style_context()
+        for cls in ("salud-ok", "salud-aviso", "salud-malo"):
+            ctx_score.remove_class(cls)
+        if fresco and salud.get("puntuacion") is not None:
+            punt = int(salud.get("puntuacion", 0) or 0)
+            self.lbl_score.set_text(str(punt))
+            nivel = str(salud.get("nivel") or "")
+            self.lbl_score_sub.set_text(f"salud del sistema · {nivel}")
+            ctx_score.add_class("salud-ok" if punt >= 75 else (
+                "salud-aviso" if punt >= 50 else "salud-malo"))
+        else:
+            self.lbl_score.set_text("--")
+            self.lbl_score_sub.set_text("salud del sistema")
+
+        # Estado (en vivo / sin señal)
         ctx = self.lbl_estado.get_style_context()
         if fresco:
             up = int(ag.get("uptime_s", 0) or 0)
@@ -422,49 +343,101 @@ class WidgetOrganismo(Gtk.Window):
             ctx.remove_class("vivo")
             ctx.add_class("apagado")
 
-        def _num(x, dec=2):
+        # Métricas reales: CPU, RAM, disco, temperatura máxima y GPU
+        temps = sis.get("temperaturas_c") or []
+        try:
+            temp_max = max(float(x) for x in temps)
+        except Exception:
+            temp_max = None
+        uso_cpu = sis.get("uso_cpu_pct")
+        gpu = sis.get("gpu") or {}
+        gpu_util = gpu.get("utilizacion_pct") if gpu.get("disponible") else None
+
+        def _pct(v):
             try:
-                return f"{float(x):.{dec}f}"
+                return f"{float(v):.0f}%"
             except Exception:
                 return "--"
 
-        celulas = int(org.get("celulas", 0) or 0) if fresco else 0
         datos = {
-            "celulas": (min(1.0, celulas / 200.0), str(celulas) if fresco else "--"),
-            "coherencia": (max(0.0, min(1.0, float(org.get("coherencia", 0) or 0))),
-                           _num(org.get("coherencia", 0)) if fresco else "--"),
-            "energia": (max(0.0, min(1.0, float(org.get("energia_media", 0) or 0))),
-                        _num(org.get("energia_media", 0)) if fresco else "--"),
-            "fitness": (max(0.0, min(1.0, float(org.get("fitness", 0) or 0))),
-                        _num(org.get("fitness", 0)) if fresco else "--"),
+            "cpu": ((float(uso_cpu) if uso_cpu is not None else 0.0) / 100.0,
+                    _pct(uso_cpu) if uso_cpu is not None else "--"),
+            "ram": ((float(sis.get("mem_uso_pct") or 0.0)) / 100.0,
+                    _pct(sis.get("mem_uso_pct"))),
+            "disco": ((float(sis.get("disco_uso_pct") or 0.0)) / 100.0,
+                      _pct(sis.get("disco_uso_pct"))),
+            "temp": ((temp_max or 0.0) / 100.0,
+                     f"{temp_max:.0f}°C" if temp_max is not None else "--"),
+            "gpu": ((float(gpu_util) if gpu_util is not None else 0.0) / 100.0,
+                    _pct(gpu_util) if gpu_util is not None else "--"),
         }
         for clave, (frac, txt) in datos.items():
-            self.barras[clave].set_fraction(frac if fresco else 0.0)
-            self.valores[clave].set_text(txt)
+            self.barras_sys[clave].set_fraction(
+                max(0.0, min(1.0, frac)) if fresco else 0.0)
+            self.valores_sys[clave].set_text(txt if fresco else "--")
+        ctx_t = self.valores_sys["temp"].get_style_context()
+        if fresco and temp_max is not None and temp_max >= 85.0:
+            ctx_t.add_class("alerta")
+        else:
+            ctx_t.remove_class("alerta")
 
-        self.lbl_ordenes.set_text(str(int(ords.get("total", 0) or 0)) if fresco else "--")
-        self.lbl_gen.set_text(str(int(org.get("generacion_max", 0) or 0)) if fresco else "--")
+        # Gobernador, EPP y contadores de seguridad / optimización
+        gov = str(sis.get("governor") or "--") if fresco else "--"
+        self.lbl_gob.set_text({
+            "performance": "perf", "powersave": "powersave",
+            "schedutil": "schedutil", "ondemand": "ondemand",
+        }.get(gov, gov))
+        epp = str(sis.get("epp") or "--") if fresco else "--"
+        self.lbl_epp.set_text({
+            "performance": "perf", "balance_performance": "bal-perf",
+            "balance_power": "bal-power", "power": "power",
+        }.get(epp, epp))
 
-        # Antimalware: número de amenazas (rojo si hay alguna)
-        seg = est.get("seguridad") or {}
         amenazas = int(seg.get("amenazas", 0) or 0) if fresco else 0
-        ctx_a = self.lbl_amenazas.get_style_context()
         self.lbl_amenazas.set_text(str(amenazas) if fresco else "--")
+        ctx_a = self.lbl_amenazas.get_style_context()
         if fresco and amenazas > 0:
             ctx_a.add_class("alerta")
         else:
             ctx_a.remove_class("alerta")
 
-        # Reglas post-cuánticas CPU+GPU: perfil medido (máx / eq / eco)
-        pqc = est.get("postcuantico") or {}
-        perfil = pqc.get("perfil") if fresco else None
-        abrev = {"maximo": "máx", "equilibrio": "eq", "ahorro": "eco"}.get(perfil, "--")
-        self.lbl_pqc.set_text(abrev)
+        pend = int(sis.get("mejoras_pendientes", len(sis.get("plan") or [])) or 0) if fresco else 0
+        self.lbl_pend.set_text(str(pend) if fresco else "--")
+        ctx_p = self.lbl_pend.get_style_context()
+        if fresco and pend > 0:
+            ctx_p.add_class("alerta")
+        else:
+            ctx_p.remove_class("alerta")
 
-        # Autoconstrucción: plugins/mejoras generadas por el agente
-        apr = est.get("aprendizaje") or {}
-        mejoras = int(apr.get("mejoras_generadas", 0) or 0)
-        self.lbl_mejora.set_text(str(mejoras) if fresco else "--")
+        aplicadas = int(sis.get("mejoras_aplicadas", 0) or 0) if fresco else 0
+        self.lbl_aplicadas.set_text(str(aplicadas) if fresco else "--")
+
+        # Diagnóstico: primer problema de salud o "sin incidencias"
+        ctx_d = self.lbl_diag.get_style_context()
+        ctx_d.remove_class("alerta")
+        ctx_d.remove_class("vivo")
+        if fresco:
+            probs = salud.get("problemas") or []
+            if probs:
+                pr = probs[0]
+                self.lbl_diag.set_text(f"⚠ {pr.get('titulo', '')}: {pr.get('detalle', '')}")
+                if pr.get("severidad") in ("alta", "critica"):
+                    ctx_d.add_class("alerta")
+            else:
+                self.lbl_diag.set_text("✓ sin incidencias detectadas")
+                ctx_d.add_class("vivo")
+        else:
+            self.lbl_diag.set_text("diagnóstico: --")
+
+        # Última mejora aplicada
+        ultimas = sis.get("ultimas_mejoras") or []
+        if fresco and ultimas:
+            u = ultimas[-1] or {}
+            self.lbl_ultima.set_text(
+                f"última mejora: {u.get('titulo', '--')} "
+                f"{u.get('actual', '')}→{u.get('objetivo', '')}")
+        else:
+            self.lbl_ultima.set_text("última mejora: --")
 
         # Glándula pineal virtual (melatonina, luz, fase, calibración)
         pineal = est.get("pineal") or org.get("pineal") or {}
@@ -497,29 +470,15 @@ class WidgetOrganismo(Gtk.Window):
             self.lbl_pineal_info.set_text("fase -- · --")
             self.lbl_pineal_cap.set_text("glándula pineal")
 
-        # Tendencia y última orden
-        tend = con.get("tendencias", {}) or {}
-        nombres = {
-            "optimizar_energia": "energía",
-            "aumentar_conexiones": "conexiones",
-            "fomentar_supervivencia": "supervivencia",
-        }
-        activas = [nombres.get(k, k) for k, v in tend.items() if v]
+        # Motor interno (organismo) en una línea discreta
         if fresco:
-            ultimas = ords.get("ultimas") or []
-            ultimo = str(ultimas[-1].get("orden", "--")) if ultimas else "--"
-            self.lbl_resumen.set_text(
-                f"tendencia: {' · '.join(activas) if activas else '--'} · última: {ultimo}")
+            nivel = float(con.get("nivel", 0) or 0)
+            fit = float(org.get("fitness", 0) or 0)
+            cel = int(org.get("celulas", 0) or 0)
+            self.lbl_motor.set_text(
+                f"motor: consciencia {nivel:.2f} · {cel} células · fitness {fit:.2f}")
         else:
-            self.lbl_resumen.set_text("tendencia: -- · última: --")
-        # Autodiscurso mental (delirante) del agente
-        mente = est.get("mente") or {}
-        pens = (mente.get("pensamiento_actual") or {}).get("texto")
-        self.lbl_mente.set_text(pens if (fresco and pens) else "…")
-        try:
-            self.dibujo_red.queue_draw()
-        except Exception:
-            pass
+            self.lbl_motor.set_text("motor: --")
         return True
 
 

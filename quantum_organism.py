@@ -818,6 +818,9 @@ class SistemaOptimizacionOS:
         except Exception:
             pass
         self.amenazas_actuales = 0
+        # Histéresis para no oscilar entre perfiles cada pocos segundos
+        self._ultimos_cambios: dict = {}
+        self._histeresis_s = 45.0
         # Callback de notificaciones de escritorio (lo conecta el agente)
         self.callback_notificacion = None
         
@@ -1156,6 +1159,137 @@ class SistemaOptimizacionOS:
             pass
         self._gpu_cache = {"ts": ahora, "datos": datos}
         return dict(datos)
+
+    def evaluar_salud(self, metricas: dict | None = None,
+                      plan: list | None = None,
+                      seguridad: dict | None = None) -> dict:
+        """Puntuación de salud del sistema (0-100) y problemas detectados.
+
+        Evalúa métricas reales: térmicas, carga/núcleo, memoria, swap, disco,
+        GPU, mejoras pendientes y amenazas de seguridad. No modifica nada.
+        """
+        r = metricas or self.leer_metricas_reales()
+        if plan is None:
+            try:
+                plan = self.plan_de_mejoras()
+            except Exception:
+                plan = []
+        problemas: list[dict] = []
+        puntos = 100.0
+
+        def _add(sev: str, titulo: str, detalle: str, descuento: float) -> None:
+            nonlocal puntos
+            puntos -= descuento
+            problemas.append({"severidad": sev, "titulo": titulo, "detalle": detalle})
+
+        nucleos = max(1, int(r.get("nucleos") or 1))
+        carga_pc = float((r.get("loadavg") or (0.0,))[0] / nucleos)
+        temps = [float(x) for x in (r.get("temperaturas_c") or [])
+                 if isinstance(x, (int, float))]
+        temp_max = max(temps) if temps else 0.0
+        mem_pct = float(r.get("mem_uso_pct") or 0.0)
+        swap_gb = float(r.get("swap_usado_gb") or 0.0)
+        disco_pct = float(r.get("disco_uso_pct") or 0.0)
+        gpu = r.get("gpu") or {}
+        gpu_temp = gpu.get("temperatura_c") if gpu.get("disponible") else None
+
+        if temp_max >= 90:
+            _add("critica", "Temperatura crítica", f"{temp_max:.0f} °C máx.; riesgo térmico", 30)
+        elif temp_max >= 85:
+            _add("alta", "Temperatura alta", f"{temp_max:.0f} °C máx.; conviene bajar carga", 20)
+        elif temp_max >= 78:
+            _add("media", "Temperatura elevada", f"{temp_max:.0f} °C máx.", 8)
+        elif temp_max >= 72:
+            _add("baja", "Temperatura tibia", f"{temp_max:.0f} °C máx.", 3)
+
+        if carga_pc >= 2.0:
+            _add("alta", "Carga de CPU muy alta", f"{carga_pc:.2f} por núcleo ({nucleos} núcleos)", 20)
+        elif carga_pc >= 1.2:
+            _add("media", "Carga de CPU alta", f"{carga_pc:.2f} por núcleo", 10)
+        elif carga_pc >= 0.85:
+            _add("baja", "Carga de CPU moderada", f"{carga_pc:.2f} por núcleo", 4)
+
+        if mem_pct >= 90:
+            _add("critica", "Memoria casi llena",
+                 f"{mem_pct:.0f} % usada; {r.get('mem_disponible_gb', 0)} GB libres", 20)
+        elif mem_pct >= 80:
+            _add("media", "Memoria alta",
+                 f"{mem_pct:.0f} % usada; {r.get('mem_disponible_gb', 0)} GB libres", 10)
+        elif mem_pct >= 70:
+            _add("baja", "Memoria moderada", f"{mem_pct:.0f} % usada", 3)
+
+        if swap_gb >= 4:
+            _add("alta", "Swap en uso intensivo", f"{swap_gb:.1f} GB en swap", 10)
+        elif swap_gb >= 1:
+            _add("baja", "Swap en uso", f"{swap_gb:.1f} GB en swap", 2)
+
+        if disco_pct >= 95:
+            _add("critica", "Disco casi lleno",
+                 f"{disco_pct:.0f} % usado; {r.get('disco_libre_gb', 0)} GB libres", 25)
+        elif disco_pct >= 85:
+            _add("alta", "Disco lleno",
+                 f"{disco_pct:.0f} % usado; {r.get('disco_libre_gb', 0)} GB libres", 12)
+        elif disco_pct >= 78:
+            _add("media", "Disco con poco margen",
+                 f"{disco_pct:.0f} % usado; {r.get('disco_libre_gb', 0)} GB libres", 5)
+
+        if gpu_temp is not None:
+            if float(gpu_temp) >= 85:
+                _add("alta", "GPU caliente", f"{float(gpu_temp):.0f} °C", 10)
+            elif float(gpu_temp) >= 80:
+                _add("media", "GPU templada", f"{float(gpu_temp):.0f} °C", 5)
+
+        plan_n = len(plan or [])
+        if plan_n:
+            titulos = ", ".join(str(a.get("titulo") or a.get("id")) for a in plan[:3])
+            _add("media", f"{plan_n} mejora(s) pendiente(s)", titulos, min(15, 4 * plan_n))
+
+        seg = seguridad or {}
+        por = seg.get("por_severidad") or {}
+        crit = int(seg.get("criticas", por.get("critica", 0)) or 0)
+        altas = int(seg.get("altas", por.get("alta", 0)) or 0)
+        medias = int(seg.get("medias", por.get("media", 0)) or 0)
+        total_seg = int(seg.get("amenazas", crit + altas + medias) or 0)
+        if total_seg or crit or altas or medias:
+            desc = min(25, 12 * crit + 6 * altas + 1 * medias)
+            sev = "critica" if crit else ("alta" if altas else "media")
+            _add(sev, "Amenazas de seguridad",
+                 f"{crit} críticas, {altas} altas, {medias} medias", desc)
+
+        puntos = int(max(0, min(100, round(puntos))))
+        nivel = ("excelente" if puntos >= 90 else
+                 ("buena" if puntos >= 75 else
+                  ("regular" if puntos >= 50 else "deficiente")))
+        return {
+            "puntuacion": puntos,
+            "nivel": nivel,
+            "problemas": problemas[:8],
+            "metricas_clave": {
+                "temp_max_c": round(temp_max, 1),
+                "carga_por_nucleo": round(carga_pc, 2),
+                "mem_uso_pct": mem_pct,
+                "swap_usado_gb": round(swap_gb, 2),
+                "disco_uso_pct": disco_pct,
+                "mejoras_pendientes": plan_n,
+                "amenazas": total_seg,
+            },
+        }
+
+    def ultimas_mejoras(self, n: int = 6) -> list:
+        """Lee las últimas n mejoras aplicadas del log JSONL."""
+        ruta = self._ruta_log()
+        try:
+            with open(ruta, "r", encoding="utf-8") as fh:
+                lineas = [l for l in fh if l.strip()][-max(1, int(n)):]
+            res = []
+            for l in lineas:
+                try:
+                    res.append(json.loads(l))
+                except Exception:
+                    pass
+            return res
+        except Exception:
+            return []
 
     def _medir_uso_cpu(self):
         """Uso real de CPU (%) entre dos lecturas de /proc/stat."""
@@ -1738,6 +1872,18 @@ class SistemaOptimizacionOS:
                 res["detalle"] = "dry-run: usa --aplicar" if acc["nivel"] != "aviso" else "solo aviso, no se toca"
                 resultados.append(res)
                 continue
+            ahora = time.time()
+            defensivo = ("decoherencia" in str(res.get("motivo", "")).lower()
+                         or "caliente" in str(res.get("motivo", "")).lower()
+                         or "térmica alta" in str(res.get("motivo", "")).lower())
+            ultimo = self._ultimos_cambios.get(acc["id"])
+            if (ultimo is not None and not defensivo
+                    and (ahora - ultimo) < self._histeresis_s):
+                res["estado"] = "omitida"
+                res["detalle"] = (f"histéresis: último cambio hace {ahora - ultimo:.0f}s "
+                                  f"(mínimo {self._histeresis_s:.0f}s)")
+                resultados.append(res)
+                continue
             valor = acc.get("valor_escritura", acc["objetivo"])
             ok_total = True
             detalle = []
@@ -1758,6 +1904,7 @@ class SistemaOptimizacionOS:
             res["detalle"] = "; ".join(detalle)
             res["verificado"] = verificado
             if verificado:
+                self._ultimos_cambios[acc["id"]] = ahora
                 self._registrar_log(log_path, res)
                 defensivo = ("decoherencia" in str(res.get("motivo", "")).lower()
                              or "caliente" in str(res.get("motivo", "")).lower()
@@ -2641,6 +2788,10 @@ def main(argv: Optional[list] = None) -> int:
     om.add_argument("--pasos", type=int, default=1500, help="pasos de simulación previos")
     om.add_argument("--json", action="store_true", help="salida JSON")
 
+    dg = sub.add_parser("diagnostico", help="informe de salud del sistema y optimizaciones (solo lectura)")
+    dg.add_argument("--pasos", type=int, default=60, help="pasos de simulación previos")
+    dg.add_argument("--json", action="store_true", help="salida JSON")
+
     pg = sub.add_parser("pineal", help="estado de la glándula pineal virtual (calibrada al reloj real por defecto)")
     pg.add_argument("--segundos", type=float, default=10.0, help="segundos de simulación")
     pg.add_argument("--latitud", type=float, default=None,
@@ -2725,6 +2876,73 @@ def main(argv: Optional[list] = None) -> int:
         for _ in range(30):
             org.paso(cfg.dt_max)
         print(json.dumps(org.metricas(), indent=2, ensure_ascii=False))
+        return 0
+
+    if args.modo == "diagnostico":
+        cfg_d = ConfigOrganismo(semilla=12345, n_inicial=40, max_celulas=200, energia_inicial=0.9)
+        org = QuantumOrganism(cfg_d)
+        for _ in range(max(0, int(getattr(args, "pasos", 60)))):
+            org.paso(cfg_d.dt_max)
+        os_opt = org.os_optimization
+        mr = os_opt.leer_metricas_reales()
+        if mr.get("uso_cpu_pct") is None:
+            time.sleep(0.25)
+            mr = os_opt.leer_metricas_reales()
+        plan = os_opt.plan_de_mejoras()
+        seg = {}
+        try:
+            with open(os.path.expanduser("~/.quantum_organism_agent/state.json"),
+                      "r", encoding="utf-8") as fh:
+                seg = (json.load(fh).get("seguridad") or {})
+        except Exception:
+            pass
+        salud = os_opt.evaluar_salud(mr, plan, seg)
+        ultimas = os_opt.ultimas_mejoras(6)
+        salida = {
+            "salud": salud,
+            "metricas": mr,
+            "plan": plan,
+            "ultimas_mejoras": ultimas,
+            "log": os_opt._ruta_log(),
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(salida, indent=2, ensure_ascii=False))
+            return 0
+        print("=== QUANTUM ORGANISM — DIAGNÓSTICO DEL SISTEMA ===")
+        print(f"Salud del sistema: {salud['puntuacion']}/100 ({salud['nivel']})")
+        print("\nProblemas detectados:")
+        if salud["problemas"]:
+            for pr in salud["problemas"]:
+                print(f"  [{pr['severidad'].upper()}] {pr['titulo']}: {pr['detalle']}")
+        else:
+            print("  Sin incidencias detectadas.")
+        temps = mr.get("temperaturas_c") or []
+        gpu = mr.get("gpu") or {}
+        print("\nMétricas reales:")
+        print(f"  CPU: uso {mr.get('uso_cpu_pct')}% | carga/núcleo "
+              f"{salud['metricas_clave']['carga_por_nucleo']} ({mr.get('nucleos')} núcleos) | "
+              f"gobernador {mr.get('governor')} | EPP {mr.get('epp')}")
+        print(f"  RAM: {mr.get('mem_uso_pct')}% usada ({mr.get('mem_disponible_gb')}/"
+              f"{mr.get('mem_total_gb')} GB libres) | Swap: {mr.get('swap_usado_gb')}/"
+              f"{mr.get('swap_total_gb')} GB")
+        print(f"  Disco: {mr.get('disco_uso_pct')}% usado ({mr.get('disco_libre_gb')} GB libres) | "
+              f"Temp máx: {max(temps) if temps else '--'} °C | swappiness {mr.get('swappiness')}")
+        if gpu.get("disponible"):
+            print(f"  GPU: {gpu.get('nombre')} | util {gpu.get('utilizacion_pct')}% | "
+                  f"VRAM {gpu.get('mem_usada_mb')}/{gpu.get('mem_total_mb')} MB | "
+                  f"temp {gpu.get('temperatura_c')} °C | reloj {gpu.get('clock_grafico_mhz')} MHz")
+        print(f"\nOptimizaciones pendientes: {len(plan)}")
+        for acc in plan:
+            print(f"  - {acc.get('titulo')}: {acc.get('actual')} -> {acc.get('objetivo')} "
+                  f"({acc.get('motivo')})")
+        if not plan:
+            print("  El sistema ya está en valores sanos para la carga actual.")
+        if ultimas:
+            print("\nÚltimas mejoras aplicadas:")
+            for m in ultimas[-5:]:
+                print(f"  - {m.get('titulo')}: {m.get('actual')} -> {m.get('objetivo')}")
+        print(f"\nLog de cambios: {salida['log']}")
+        print("Aplicar pendientes: python3 quantum_organism.py os-mejorar --aplicar")
         return 0
 
     if args.modo in ("os-analizar", "os-mejorar"):

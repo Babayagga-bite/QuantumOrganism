@@ -14,11 +14,11 @@ Quantum Organism es un pequeño ecosistema que corre 24/7 en segundo plano como 
 
 - **Organismo evolutivo**: células con energía, fase, genes y redes de entrelazamiento; fotones que interactúan con ellas; división, mutación, muerte y selección por fitness.
 - **Autoconciencia neuronal**: red neuronal interna (`10 · 5 · 4`) que monitoriza las métricas del organismo, genera *insights* y ajusta su comportamiento.
-- **Gobernador y auto-mejora**: emite órdenes reflexivas y, con `auto_os=True`, aplica mejoras reales del sistema (gobernador CPU, EPP, relojes GPU, parámetros del SO) según la carga.
+- **Herramienta de mejora del sistema**: puntuación de salud 0-100, diagnóstico legible/JSON (`diagnostico`), plan de optimizaciones reales (`os-analizar`), aplicación con verificación y rollback (`os-mejorar --aplicar` / `--revertir`), histéresis de 45 s para evitar oscilaciones de perfil y auto_os para aplicar mejoras reales (gobernador CPU, EPP, relojes GPU, swappiness, `vfs_cache_pressure`, ratios de escritura, I/O...).
 - **Seguridad**: motor antimalware heurístico con auditoría de **magic numbers/firmas**, detección de polyglots (JPG+PHP/ZIP/ELF, datos apilados tras EOI/IEND), bombas de descompresión (dimensiones de imagen anómalas en archivos diminutos y ratios ZIP sospechosos), línea base de archivos críticos, auditorías de configuración y apoyo en ClamAV (`clamdscan`) para firmas de malware conocido.
 - **Cognición**: mente delirante, metacognición, encarnación, espacio de trabajo global, metas propias, memoria consolidada y notificaciones de escritorio.
 - **Glándula pineal virtual**: regula melatonina, exposición a luz y fase circadiana. Calibrada al reloj real: hora local, latitud deducida de la zona horaria, temporada según la fecha y sin deriva.
-- **Widget de escritorio (GTK3)**: tarjeta tipo macOS con nivel de consciencia, red neuronal, métricas, amenazas, discurso mental y sección de la glándula pineal (melatonina, luz, fase, temporada, latitud y calibración).
+- **Widget de escritorio (GTK3)**: panel de salud del sistema con puntuación grande 0-100, barras reales de CPU, RAM, disco, temperatura y GPU, gobernador/EPP, amenazas, optimizaciones pendientes/aplicadas, diagnóstico, última mejora aplicada y una sección compacta de la glándula pineal (melatonina, luz, fase, temporada, latitud y calibración). Debajo, en una línea discreta, el estado del motor interno (consciencia, células, fitness).
 - **Integración opcional con Electra** (MakuluLinux AI-OS): puente para que la IA lea el estado del organismo y sincronizador que inyecta el pulso pineal en su memoria viva.
 
 ---
@@ -29,7 +29,7 @@ Quantum Organism es un pequeño ecosistema que corre 24/7 en segundo plano como 
 |---|---|
 | `quantum_organism.py` | Motor de simulación, `PinealGland`, consciencia neuronal, gobernador y CLI. |
 | `quantum_organism_agent.py` | Demonio autónomo persistente; publica `~/.quantum_organism_agent/state.json`. |
-| `quantum_organism_widget.py` | Widget de escritorio GTK3 (requiere `gi`, `cairo`). |
+| `quantum_organism_widget.py` | Widget de escritorio GTK3: panel de salud y mejora del sistema (requiere `gi`/PyGObject). |
 | `quantum_antimalware.py` | Motor antimalware heurístico y línea base de integridad. |
 | `quantum_mente.py`, `quantum_metacognicion.py`, `quantum_encarnacion.py`, `quantum_workspace.py`, `quantum_notificaciones.py` | Módulos cognitivos, de memoria y notificaciones. |
 | `quantum_postcuantico.py`, `quantum_autoconstruccion.py`, `quantum_mejora_abierta.py` | Optimización post-cuántica de carga, autoconstrucción y auto-mejora. |
@@ -70,6 +70,15 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python3 -m pytest tests/test_quantum_organism.p
 ## ⚡ Uso rápido
 
 ```bash
+# Diagnóstico de salud del sistema y optimizaciones pendientes (solo lectura)
+python3 quantum_organism.py diagnostico
+python3 quantum_organism.py diagnostico --json
+
+# Plan de mejora real: dry-run, aplicar o revertir
+python3 quantum_organism.py os-analizar
+python3 quantum_organism.py os-mejorar --aplicar
+python3 quantum_organism.py os-mejorar --revertir
+
 # Simulación de demostración (sin ventana)
 python3 quantum_organism.py demo
 
@@ -107,6 +116,19 @@ journalctl --user -u quantum-organism-agent.service -n 30 --no-pager
 ```
 
 Las unidades usan `%h`, el home del usuario. Si clonas en otra ruta, edita `WorkingDirectory` y `ExecStart`. Para que los servicios de usuario sigan activos sin sesión gráfica: `loginctl enable-linger $USER`.
+
+---
+
+## 🩺 Herramienta de mejora del sistema
+
+El organismo ya no es solo una simulación/mascota: su capa principal es un asistente de diagnóstico y optimización real del Linux.
+
+- **Salud del sistema (0-100)**: `evaluar_salud()` combina temperatura máxima, carga por núcleo, uso de RAM/swap, disco, temperatura GPU, optimizaciones pendientes y amenazas de seguridad en una puntuación (`excelente` ≥ 90, `buena` ≥ 75, `regular` ≥ 50, `deficiente` < 50) con lista de problemas priorizados. El agente lo publica en `state.json` → bloque `salud` y el widget lo muestra como número principal.
+- **Diagnóstico**: `python3 quantum_organism.py diagnostico` imprime salud, problemas, métricas reales (CPU, RAM, swap, disco, térmicas, GPU), optimizaciones pendientes y últimas mejoras aplicadas. Con `--json` sale en JSON para scripts.
+- **Optimizaciones reales con verificación y rollback**: `os-analizar` (dry-run), `os-mejorar --aplicar` (escribe y verifica cambios; registra cada uno en `~/.quantum_organism_os/mejoras_os.jsonl`) y `os-mejorar --revertir`. Incluye gobernador CPU adaptativo, EPP, swappiness, `vfs_cache_pressure`, `dirty_ratio`/`dirty_background_ratio`, suelo de relojes GPU y reglas post-cuánticas de carga, con avisos/notificaciones y sellado ML-DSA-65.
+- **Sin oscilaciones**: histéresis de 45 s por acción (salvo avisos térmicos defensivos) para que el perfil no salte cada pocos segundos entre `performance` y `powersave`.
+- **Widget tipo panel de control**: salud, CPU, RAM, disco, temperatura, GPU, gobernador, EPP, amenazas, mejoras pendientes/aplicadas, diagnóstico y última mejora; la glándula pineal y el motor interno quedan como información secundaria.
+- **Seguridad**: el estado de amenazas del antimalware entra directamente en la puntuación de salud y en las alertas del widget.
 
 ---
 
