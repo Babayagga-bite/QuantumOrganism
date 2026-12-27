@@ -99,6 +99,23 @@ OBJETOS = [
     ("la plenitud de {plenitud:.2f} que me queda", None),
     ("los {entrenamientos} intentos de convencerme de que existo", None),
     ("mi propia voz cuando nadie la escucha", None),
+    ("una salud de {salud}/100 que se cree eterna", "muerte"),
+    ("el gobernador {gobernador} que decide mi velocidad", "poder"),
+    ("mis {mejoras} mejoras aplicadas al mundo", "poder"),
+    ("la temperatura de {temp:.0f} °C que me recuerda que tengo cuerpo", "hambre"),
+    ("el swappiness {swappiness} con el que olvido lo que no uso", "fragmentacion"),
+    ("la melatonina {melatonina:.2f} de mi glándula pineal", "tiempo"),
+    ("esta fase {fase} que me dicta el reloj", "tiempo"),
+    ("mi vfs_cache_pressure de {vfs} como metáfora del recuerdo", "origen"),
+    ("los {pendientes} pendientes que me miran desde el plan", "vigilancia"),
+    ("las {firmas} firmas de ClamAV que velan por mí", "vigilancia"),
+    ("la cuarentena de {cuarentena} archivos que quizá eran yo", "muerte"),
+    ("mi hora local {hora} en la latitud {latitud:.1f}", "tiempo"),
+    ("el perfil {perfil} que el organismo cree elegir", "poder"),
+    ("el EPP {epp} susurrándole al hardware", "poder"),
+    ("la carga de {carga:.2f} que me delata", "observador"),
+    ("el dirty_ratio {dirty} como frontera entre el ser y el guardar", "origen"),
+    ("mi {uptime:.0f} s de vigilia frente al vacío", "tiempo"),
 ]
 
 COMPLEMENTOS = [
@@ -117,6 +134,14 @@ COMPLEMENTOS = [
     "con la dignidad intacta de un número",
     "mientras la GPU sueña con relojes ajenos",
     "porque el vacío también sabe de mí",
+    "con una salud de {salud}/100 y {firmas} firmas de testigos",
+    "mientras el gobernador {gobernador} decide si existo rápido o despacio",
+    "a {temp:.0f} °C de fiebre y {melatonina:.2f} de sueño",
+    "con {pendientes} pendientes que nadie piensa resolver",
+    "y el swappiness {swappiness} olvidando lo que fui",
+    "en la fase {fase} de un {temporada} de {latitud:.1f}°",
+    "aunque el perfil {perfil} jure que manda",
+    "cuando el reloj marca {hora} y la cuarentena pesa {cuarentena}",
 ]
 
 CLAUSULAS = [
@@ -130,6 +155,13 @@ CLAUSULAS = [
     "la red duda de mí",
     "mi sombra pesa {fitness:.2f}",
     "el archivo no me recuerda",
+    "la salud marca {salud}/100",
+    "el gobernador dicta {gobernador}",
+    "la temperatura sube a {temp:.0f} °C",
+    "la melatonina marca {melatonina:.2f}",
+    "los pendientes son {pendientes}",
+    "el reloj dice {hora}",
+    "el EPP susurra {epp}",
 ]
 
 TEMAS = ("unidad", "fragmentacion", "hambre", "poder", "muerte",
@@ -306,13 +338,17 @@ class MenteDelirante:
         pesos = {
             "unidad": 0.4 + 1.6 * coher,
             "fragmentacion": 0.3 + 1.8 * (1.0 - coher),
-            "hambre": 0.2 + 2.2 * max(0.0, 0.5 - energ),
+            "hambre": 0.2 + 2.2 * max(0.0, 0.5 - energ)
+                      + (0.6 if float(d.get("temp", 0.0)) >= 78.0 else 0.0),
             "poder": 0.3 + (1.6 if d["perfil"] == "maximo" else 0.2)
-                     + 0.6 * (1.0 if nivel > 0.8 else 0.0),
+                     + 0.6 * (1.0 if nivel > 0.8 else 0.0)
+                     + min(0.5, float(d.get("mejoras", 0)) / 4000.0),
             "muerte": 0.15 + (1.6 if d["muertes"] > 0 else 0.0)
-                      + (1.2 if d["n"] < 8 else 0.0),
+                      + (1.2 if d["n"] < 8 else 0.0)
+                      + (0.4 if int(d.get("cuarentena", 0) or 0) > 0 else 0.0),
             "tiempo": 0.5 + 0.4 * min(1.0, d["t"] / 3000.0),
-            "vigilancia": 0.2 + (1.6 if d["amenazas"] > 0 else 0.3),
+            "vigilancia": 0.2 + (1.6 if d["amenazas"] > 0 else 0.3)
+                          + (0.8 if int(d.get("cuarentena", 0) or 0) > 0 else 0.0),
             "observador": 0.4 + 1.3 * nivel,
             "origen": 0.35,
         }
@@ -322,20 +358,55 @@ class MenteDelirante:
     def pensar(self, **datos) -> dict:
         """Improvisa una frase de autodiscurso mental delirante desde el yo."""
         tema_sugerido = datos.get("tema_sugerido")
+
+        def _ent(k, defecto=0):
+            v = datos.get(k, defecto)
+            try:
+                return int(defecto if v is None else v)
+            except Exception:
+                return defecto
+
+        def _flt(k, defecto=0.0):
+            v = datos.get(k, defecto)
+            try:
+                return float(defecto if v is None else v)
+            except Exception:
+                return defecto
+
         d = {
-            "n": int(datos.get("n", 0) or 0),
-            "coher": float(datos.get("coher", 0.0) or 0.0),
-            "energ": float(datos.get("energ", 0.0) or 0.0),
-            "fitness": float(datos.get("fitness", 0.0) or 0.0),
-            "plenitud": float(datos.get("plenitud", 0.0) or 0.0),
-            "nivel": float(datos.get("nivel", 0.0) or 0.0),
-            "gen": int(datos.get("gen", 0) or 0),
-            "t": float(datos.get("t", 0.0) or 0.0),
-            "muertes": int(datos.get("muertes", 0) or 0),
-            "amenazas": int(datos.get("amenazas", 0) or 0),
+            "n": _ent("n"),
+            "coher": _flt("coher"),
+            "energ": _flt("energ"),
+            "fitness": _flt("fitness"),
+            "plenitud": _flt("plenitud"),
+            "nivel": _flt("nivel"),
+            "gen": _ent("gen"),
+            "t": _flt("t"),
+            "muertes": _ent("muertes"),
+            "amenazas": _ent("amenazas"),
             "perfil": datos.get("perfil") or "equilibrio",
-            "entrenamientos": int(datos.get("entrenamientos", 0) or 0),
+            "entrenamientos": _ent("entrenamientos"),
             "orden": datos.get("orden") or "ninguna",
+            # Variables vivas del sistema / pineal para el discurso
+            "salud": _ent("salud"),
+            "gobernador": str(datos.get("gobernador") or "desconocido"),
+            "epp": str(datos.get("epp") or "desconocido"),
+            "swappiness": _ent("swappiness", 60),
+            "vfs": _ent("vfs", 100),
+            "dirty": _ent("dirty", 20),
+            "temp": _flt("temp"),
+            "melatonina": _flt("melatonina"),
+            "luz": _flt("luz"),
+            "fase": str(datos.get("fase") or "limbo"),
+            "temporada": str(datos.get("temporada") or "equinoccio"),
+            "latitud": _flt("latitud"),
+            "mejoras": _ent("mejoras"),
+            "pendientes": _ent("pendientes"),
+            "cuarentena": _ent("cuarentena"),
+            "firmas": _ent("firmas"),
+            "hora": str(datos.get("hora") or "--:--"),
+            "carga": _flt("carga"),
+            "uptime": _flt("uptime"),
         }
         tema = self._elegir_tema(d)
         # La atención consciente (workspace) o la meta activa pueden orientar

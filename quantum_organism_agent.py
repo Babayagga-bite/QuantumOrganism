@@ -435,6 +435,39 @@ class AgenteAutonomo:
                 pass
             meta_act = self.metas.resumen().get("activa") or {}
             tema_sugerido = tema_ws or meta_act.get("tema")
+            # Variables vivas del sistema y de la pineal para el discurso improvisado
+            extra = {}
+            try:
+                mr = org.os_optimization.leer_metricas_reales()
+                temps = mr.get("temperaturas_c") or []
+                seg = self.seguridad or {}
+                clam = seg.get("clamav") or {}
+                pineal = getattr(org, "pineal", None)
+                carga_nc = float((mr.get("loadavg") or (0.0,))[0]
+                                 / max(1, int(mr.get("nucleos") or 1)))
+                extra = {
+                    "salud": int((getattr(self, "_ultima_salud", {}) or {}).get("puntuacion", 0) or 0),
+                    "gobernador": mr.get("governor"),
+                    "epp": mr.get("epp"),
+                    "swappiness": mr.get("swappiness"),
+                    "vfs": mr.get("vfs_cache_pressure"),
+                    "dirty": mr.get("dirty_ratio"),
+                    "temp": max((float(x) for x in temps), default=0.0),
+                    "melatonina": float(getattr(pineal, "melatonina", 0.0) or 0.0) if pineal else 0.0,
+                    "luz": float(getattr(pineal, "light_exposure", 0.0) or 0.0) if pineal else 0.0,
+                    "fase": pineal._fase_a_horario(pineal.circadian_phase) if pineal else None,
+                    "temporada": getattr(pineal, "temporada", None) if pineal else None,
+                    "latitud": float(getattr(pineal, "latitud", 0.0) or 0.0) if pineal else 0.0,
+                    "mejoras": int(self._contar_mejoras_os() or 0),
+                    "pendientes": int(getattr(self, "_ultimo_plan_n", 0) or 0),
+                    "cuarentena": int(seg.get("cuarentena", 0) or 0),
+                    "firmas": int(clam.get("firmas", 0) or 0),
+                    "hora": _hora_hm(),
+                    "carga": carga_nc,
+                    "uptime": time.time() - self.inicio,
+                }
+            except Exception:
+                extra = {}
             res = self.mente.pensar(
                 n=int(m.get("celulas", 0) or 0),
                 coher=float(m.get("coherencia", 0.0) or 0.0),
@@ -450,6 +483,7 @@ class AgenteAutonomo:
                 entrenamientos=int(getattr(c, "entrenamientos", 0) or 0),
                 orden=(self.ultimas_ordenes[-1]["orden"] if self.ultimas_ordenes else None),
                 tema_sugerido=tema_sugerido,
+                **extra,
             )
             # Memoria consolidada: consolidar / reconsolidar / olvidar / soñar
             try:
@@ -503,6 +537,8 @@ class AgenteAutonomo:
             mr, plan = {}, []
         try:
             salud = org.os_optimization.evaluar_salud(mr, plan, self.seguridad)
+            self._ultima_salud = salud
+            self._ultimo_plan_n = len(plan or [])
         except Exception:
             salud = {}
         hist_os = _leer_historial_os()

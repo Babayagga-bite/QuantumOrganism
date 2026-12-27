@@ -14,7 +14,9 @@ Lee ~/.quantum_organism_agent/state.json que publica el agente autónomo.
 import json
 import math
 import os
+import random
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -24,6 +26,14 @@ import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    from quantum_mente import Improvisador, TEMAS  # noqa: E402
+except Exception:  # pragma: no cover
+    Improvisador = None
+    TEMAS = ("unidad", "fragmentacion", "hambre", "poder", "muerte",
+             "tiempo", "vigilancia", "observador", "origen")
 
 STATE_PATH = Path.home() / ".quantum_organism_agent" / "state.json"
 GAP = 12  # separación vertical con el widget macOS de arriba
@@ -44,6 +54,7 @@ window { background-color: transparent; }
 .sep { background-color: rgba(255, 255, 255, 0.10); min-height: 1px; }
 .stat { font-size: 11px; color: #A1A1AA; }
 .value { font-size: 11px; color: #F5F5F7; }
+.mente { font-size: 11px; font-style: italic; color: #D9CCFF; }
 .cap { font-size: 11px; font-weight: 600; color: #9A8CD8; }
 .vivo { font-size: 11px; font-weight: 600; color: #48D158; }
 .apagado { font-size: 11px; font-weight: 600; color: #FF453A; }
@@ -77,6 +88,10 @@ class WidgetOrganismo(Gtk.Window):
 
         self._estado = None
         self._ancho_macos = None
+        self._mente_improvisador = (Improvisador(random.Random())
+                                    if Improvisador is not None else None)
+        self._mente_texto = ""
+        self._mente_ts = 0.0
 
         tarjeta = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         tarjeta.get_style_context().add_class("card")
@@ -229,6 +244,27 @@ class WidgetOrganismo(Gtk.Window):
         self.lbl_pineal_info.set_ellipsize(Pango.EllipsizeMode.END)
         tarjeta.pack_start(self.lbl_pineal_info, False, False, 0)
 
+        # ── Discurso filosófico improvisado ────────────────────────
+        sep_d = Gtk.Box()
+        sep_d.get_style_context().add_class("sep")
+        tarjeta.pack_start(sep_d, False, False, 4)
+
+        self.lbl_mente_cap = Gtk.Label(label="discurso filosófico")
+        self.lbl_mente_cap.get_style_context().add_class("cap")
+        self.lbl_mente_cap.set_halign(Gtk.Align.START)
+        tarjeta.pack_start(self.lbl_mente_cap, False, False, 0)
+
+        self.lbl_mente = Gtk.Label(label="…")
+        self.lbl_mente.get_style_context().add_class("mente")
+        self.lbl_mente.set_halign(Gtk.Align.START)
+        self.lbl_mente.set_valign(Gtk.Align.START)
+        self.lbl_mente.set_line_wrap(True)
+        self.lbl_mente.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        self.lbl_mente.set_max_width_chars(26)
+        self.lbl_mente.set_lines(6)
+        self.lbl_mente.set_ellipsize(Pango.EllipsizeMode.END)
+        tarjeta.pack_start(self.lbl_mente, False, False, 0)
+
         sep_m = Gtk.Box()
         sep_m.get_style_context().add_class("sep")
         tarjeta.pack_start(sep_m, False, False, 4)
@@ -249,6 +285,75 @@ class WidgetOrganismo(Gtk.Window):
         GLib.timeout_add(1000, self._tick)
         GLib.timeout_add(1000, self._posicionar)
         GLib.timeout_add_seconds(4, self._mantener_visible)
+
+    # ── discurso filosófico improvisado ────────────────────────────
+    def _improvisar_discurso(self, est, org, con, sis, salud, seg, pineal, ag):
+        """Improvisa un discurso con la gramática combinatoria de quantum_mente
+        alimentada con variables vivas del sistema (salud, gobernador, pineal,
+        temperatura, seguridad, mejoras...) y azar."""
+        if self._mente_improvisador is None:
+            return ""
+        try:
+            temps = sis.get("temperaturas_c") or []
+            try:
+                temp_max = max(float(x) for x in temps)
+            except Exception:
+                temp_max = 0.0
+            try:
+                carga = float((sis.get("loadavg") or (0.0,))[0]
+                              / max(1, int(sis.get("nucleos") or 1)))
+            except Exception:
+                carga = 0.0
+            clam = seg.get("clamav") or {}
+            d = {
+                "n": int(org.get("celulas", 0) or 0),
+                "coher": float(org.get("coherencia", 0.0) or 0.0),
+                "energ": float(org.get("energia_media", 0.0) or 0.0),
+                "fitness": float(org.get("fitness", 0.0) or 0.0),
+                "plenitud": float(con.get("plenitud", 0.0) or 0.0),
+                "nivel": float(con.get("nivel", 0.0) or 0.0),
+                "gen": int(org.get("generacion_max", 0) or 0),
+                "t": float(org.get("t", 0.0) or 0.0),
+                "muertes": int(org.get("muertes", 0) or 0),
+                "amenazas": int(seg.get("amenazas", 0) or 0),
+                "perfil": (sis.get("postcuantica") or {}).get("perfil") or "equilibrio",
+                "entrenamientos": int(con.get("entrenamientos", 0) or 0),
+                "orden": "ninguna",
+                "salud": int(salud.get("puntuacion", 0) or 0),
+                "gobernador": sis.get("governor") or "desconocido",
+                "epp": sis.get("epp") or "desconocido",
+                "swappiness": int(sis.get("swappiness")
+                                   if sis.get("swappiness") is not None else 60),
+                "vfs": int(sis.get("vfs_cache_pressure")
+                           if sis.get("vfs_cache_pressure") is not None else 100),
+                "dirty": int(sis.get("dirty_ratio")
+                             if sis.get("dirty_ratio") is not None else 20),
+                "temp": temp_max,
+                "melatonina": float(pineal.get("melatonina", 0.0) or 0.0),
+                "luz": float(pineal.get("exposicion_luz", 0.0) or 0.0),
+                "fase": pineal.get("fase_dia") or "limbo",
+                "temporada": pineal.get("temporada") or "equinoccio",
+                "latitud": float(pineal.get("latitud", 0.0) or 0.0),
+                "mejoras": int(sis.get("mejoras_aplicadas", 0) or 0),
+                "pendientes": int(sis.get("mejoras_pendientes",
+                                          len(sis.get("plan") or [])) or 0),
+                "cuarentena": int(seg.get("cuarentena", 0) or 0),
+                "firmas": int(clam.get("firmas", 0) or 0),
+                "hora": pineal.get("hora_local") or time.strftime("%H:%M"),
+                "carga": carga,
+                "uptime": float(ag.get("uptime_s", 0.0) or 0.0),
+            }
+            temas = list(TEMAS) if TEMAS else ["unidad", "fragmentacion", "hambre",
+                                               "poder", "muerte", "tiempo",
+                                               "vigilancia", "observador", "origen"]
+            tema_agente = ((est.get("mente") or {}).get("pensamiento_actual") or {}).get("tema")
+            if tema_agente in temas and random.random() < 0.6:
+                tema = tema_agente
+            else:
+                tema = random.choice(temas)
+            return self._mente_improvisador.discurso(d, tema, max_len=170)
+        except Exception:
+            return ""
 
     # ── gráfica de la red neuronal ─────────────────────────────────
     def _dibujar_red(self, widget, cr):
@@ -587,6 +692,20 @@ class WidgetOrganismo(Gtk.Window):
         else:
             self.lbl_pineal_info.set_text("fase -- · --")
             self.lbl_pineal_cap.set_text("glándula pineal")
+
+        # Discurso filosófico: improvisación aleatoria con variables vivas (cada ~5 s)
+        mente = est.get("mente") or {}
+        pens_agente = (mente.get("pensamiento_actual") or {}).get("texto")
+        ahora = time.time()
+        if fresco and (not self._mente_texto or (ahora - self._mente_ts) >= 5.0):
+            self._mente_ts = ahora
+            nuevo = self._improvisar_discurso(est, org, con, sis, salud, seg, pineal, ag)
+            self._mente_texto = nuevo or (pens_agente if isinstance(pens_agente, str) else "")
+        elif not fresco:
+            self._mente_texto = ""
+            self._mente_ts = 0.0
+        self.lbl_mente.set_text(
+            self._mente_texto or (pens_agente if (fresco and pens_agente) else "…"))
 
         # Motor interno (organismo) en una línea discreta
         if fresco:
