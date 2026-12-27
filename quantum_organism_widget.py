@@ -12,11 +12,13 @@ de la glándula pineal.
 Lee ~/.quantum_organism_agent/state.json que publica el agente autónomo.
 """
 import json
+import math
 import os
 import subprocess
 import time
 from pathlib import Path
 
+import cairo
 import gi
 
 gi.require_version("Gtk", "3.0")
@@ -98,6 +100,17 @@ class WidgetOrganismo(Gtk.Window):
         self.lbl_estado.get_style_context().add_class("date")
         self.lbl_estado.set_halign(Gtk.Align.CENTER)
         tarjeta.pack_start(self.lbl_estado, False, False, 0)
+
+        # Mapa de la red neuronal interna (10 · 5 · 4) con pesos y activaciones
+        self.lbl_red = Gtk.Label(label="red neuronal 10·5·4")
+        self.lbl_red.get_style_context().add_class("stat")
+        self.lbl_red.set_halign(Gtk.Align.START)
+        tarjeta.pack_start(self.lbl_red, False, False, 0)
+        self.dibujo_red = Gtk.DrawingArea()
+        self.dibujo_red.set_size_request(-1, 88)
+        self.dibujo_red.set_hexpand(True)
+        self.dibujo_red.connect("draw", self._dibujar_red)
+        tarjeta.pack_start(self.dibujo_red, False, False, 0)
 
         # ── Diagnóstico ─────────────────────────────────────────────
         self.lbl_cap_diag = Gtk.Label(label="diagnóstico")
@@ -236,6 +249,84 @@ class WidgetOrganismo(Gtk.Window):
         GLib.timeout_add(1000, self._tick)
         GLib.timeout_add(1000, self._posicionar)
         GLib.timeout_add_seconds(4, self._mantener_visible)
+
+    # ── gráfica de la red neuronal ─────────────────────────────────
+    def _dibujar_red(self, widget, cr):
+        w = widget.get_allocated_width()
+        h = widget.get_allocated_height()
+        if w <= 10 or h <= 10:
+            return False
+        est = self._estado or {}
+        red = est.get("red_neuronal") or {}
+        act_e = red.get("activacion_entrada") or []
+        act_h = red.get("activacion_oculta") or []
+        act_s = red.get("activacion_salida") or []
+        pesos_eh = red.get("pesos_oculto") or []
+        pesos_hs = red.get("pesos_salida") or []
+        n_e = int(red.get("entradas") or len(act_e) or 10)
+        n_h = int(red.get("ocultas") or len(act_h) or 5)
+        n_s = int(red.get("salidas") or len(act_s) or 4)
+
+        x_e, x_h, x_s = 6.0, w / 2.0, w - 6.0
+
+        def _yes(n):
+            if n <= 1:
+                return [h / 2.0]
+            top, bot = 5.0, h - 5.0
+            return [top + i * (bot - top) / (n - 1) for i in range(n)]
+
+        y_e, y_h, y_s = _yes(n_e), _yes(n_h), _yes(n_s)
+
+        for j in range(min(n_h, len(pesos_eh))):
+            fila = pesos_eh[j]
+            for i in range(min(n_e, len(fila))):
+                peso = float(fila[i])
+                a = min(1.0, abs(peso) / 0.45)
+                if a < 0.08:
+                    continue
+                if peso >= 0:
+                    cr.set_source_rgba(0.56, 0.56, 0.94, 0.10 + 0.45 * a)
+                else:
+                    cr.set_source_rgba(1.0, 0.62, 0.04, 0.10 + 0.45 * a)
+                cr.set_line_width(0.5 + 1.1 * a)
+                cr.move_to(x_e, y_e[i])
+                cr.line_to(x_h, y_h[j])
+                cr.stroke()
+        for k in range(min(n_s, len(pesos_hs))):
+            fila = pesos_hs[k]
+            for j in range(min(n_h, len(fila))):
+                peso = float(fila[j])
+                a = min(1.0, abs(peso) / 0.45)
+                if a < 0.08:
+                    continue
+                if peso >= 0:
+                    cr.set_source_rgba(0.56, 0.56, 0.94, 0.10 + 0.45 * a)
+                else:
+                    cr.set_source_rgba(1.0, 0.62, 0.04, 0.10 + 0.45 * a)
+                cr.set_line_width(0.5 + 1.1 * a)
+                cr.move_to(x_h, y_h[j])
+                cr.line_to(x_s, y_s[k])
+                cr.stroke()
+
+        def _nodos(x, ys, acts, radio):
+            for i, y in enumerate(ys):
+                a = float(acts[i]) if i < len(acts) else 0.0
+                a = max(0.0, min(1.0, a))
+                r = 0.30 + 0.62 * a
+                g = 0.30 + 0.50 * a
+                b = 0.38 + 0.54 * a
+                cr.set_source_rgba(r, g, b, 0.85)
+                cr.arc(x, y, radio, 0, 2 * math.pi)
+                cr.fill()
+                cr.set_source_rgba(0.10, 0.10, 0.14, 0.9)
+                cr.set_line_width(0.7)
+                cr.arc(x, y, radio, 0, 2 * math.pi)
+                cr.stroke()
+
+        _nodos(x_e, y_e, act_e, 2.4)
+        _nodos(x_h, y_h, act_h, 3.0)
+        _nodos(x_s, y_s, act_s, 3.2)
+        return False
 
     # ── colocación: justo debajo del widget macOS ──────────────────
     def _subir(self):
@@ -506,6 +597,20 @@ class WidgetOrganismo(Gtk.Window):
                 f"motor: consciencia {nivel:.2f} · {cel} células · fitness {fit:.2f}")
         else:
             self.lbl_motor.set_text("motor: --")
+
+        # Etiqueta y redibujado del mapa de la red neuronal
+        red = est.get("red_neuronal") or {}
+        try:
+            n_e = int(red.get("entradas") or 10)
+            n_h = int(red.get("ocultas") or 5)
+            n_s = int(red.get("salidas") or 4)
+        except Exception:
+            n_e, n_h, n_s = 10, 5, 4
+        self.lbl_red.set_text(f"red neuronal {n_e}·{n_h}·{n_s}")
+        try:
+            self.dibujo_red.queue_draw()
+        except Exception:
+            pass
         return True
 
 
