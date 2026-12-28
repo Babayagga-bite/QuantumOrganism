@@ -44,9 +44,9 @@ window { background-color: transparent; }
   background-color: rgba(26, 26, 30, 0.80);
   border-radius: 22px;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  padding: 20px 24px;
+  padding: 12px 18px;
 }
-.clock { font-family: "Ubuntu Light"; font-size: 56px; color: #F5F5F7; }
+.clock { font-family: "Ubuntu Light"; font-size: 40px; color: #F5F5F7; }
 .salud-ok { color: #7CE38B; }
 .salud-aviso { color: #FFD60A; }
 .salud-malo { color: #FF453A; }
@@ -54,7 +54,7 @@ window { background-color: transparent; }
 .sep { background-color: rgba(255, 255, 255, 0.10); min-height: 1px; }
 .stat { font-size: 11px; color: #A1A1AA; }
 .value { font-size: 11px; color: #F5F5F7; }
-.mente { font-size: 11px; font-style: italic; color: #D9CCFF; }
+.mente { font-size: 10px; font-style: italic; color: #D9CCFF; }
 .cap { font-size: 11px; font-weight: 600; color: #9A8CD8; }
 .vivo { font-size: 11px; font-weight: 600; color: #48D158; }
 .apagado { font-size: 11px; font-weight: 600; color: #FF453A; }
@@ -93,7 +93,7 @@ class WidgetOrganismo(Gtk.Window):
         self._mente_texto = ""
         self._mente_ts = 0.0
 
-        tarjeta = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        tarjeta = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
         tarjeta.get_style_context().add_class("card")
 
         # Número grande: salud del sistema (0-100)
@@ -122,7 +122,7 @@ class WidgetOrganismo(Gtk.Window):
         self.lbl_red.set_halign(Gtk.Align.START)
         tarjeta.pack_start(self.lbl_red, False, False, 0)
         self.dibujo_red = Gtk.DrawingArea()
-        self.dibujo_red.set_size_request(-1, 88)
+        self.dibujo_red.set_size_request(-1, 58)
         self.dibujo_red.set_hexpand(True)
         self.dibujo_red.connect("draw", self._dibujar_red)
         tarjeta.pack_start(self.dibujo_red, False, False, 0)
@@ -154,53 +154,30 @@ class WidgetOrganismo(Gtk.Window):
         self.lbl_cap_opt.set_halign(Gtk.Align.START)
         tarjeta.pack_start(self.lbl_cap_opt, False, False, 0)
 
-        grid = Gtk.Grid(column_spacing=8, row_spacing=4)
+        # Dos pares etiqueta/valor por fila para ahorrar altura
+        grid = Gtk.Grid(column_spacing=6, row_spacing=3)
         grid.set_hexpand(True)
         tarjeta.pack_start(grid, False, True, 0)
         self.campos = {}
-        fila = 0
-        for texto, clave in (("Gobernador", "gob"), ("EPP", "epp"),
-                             ("Swappiness", "swappiness"),
-                             ("vfs_cache", "vfs"),
-                             ("Dirty ratio", "dirty"),
-                             ("Pendientes", "pend"),
-                             ("Aplicadas", "aplicadas")):
-            etiqueta = Gtk.Label(label=texto)
-            etiqueta.get_style_context().add_class("stat")
-            etiqueta.set_halign(Gtk.Align.START)
-            grid.attach(etiqueta, 0, fila, 1, 1)
-            valor = Gtk.Label(label="--")
-            valor.get_style_context().add_class("value")
-            valor.set_halign(Gtk.Align.END)
-            valor.set_hexpand(True)
-            grid.attach(valor, 1, fila, 1, 1)
-            self.campos[clave] = valor
-            fila += 1
-
-        # ── Seguridad ───────────────────────────────────────────────
-        self.lbl_cap_seg = Gtk.Label(label="seguridad")
-        self.lbl_cap_seg.get_style_context().add_class("cap")
-        self.lbl_cap_seg.set_halign(Gtk.Align.START)
-        tarjeta.pack_start(self.lbl_cap_seg, False, False, 0)
-
-        grid_s = Gtk.Grid(column_spacing=8, row_spacing=4)
-        grid_s.set_hexpand(True)
-        tarjeta.pack_start(grid_s, False, True, 0)
-        fila = 0
-        for texto, clave in (("Amenazas", "amenazas"),
-                             ("Cuarentena", "cuarentena"),
-                             ("ClamAV", "clamav")):
-            etiqueta = Gtk.Label(label=texto)
-            etiqueta.get_style_context().add_class("stat")
-            etiqueta.set_halign(Gtk.Align.START)
-            grid_s.attach(etiqueta, 0, fila, 1, 1)
-            valor = Gtk.Label(label="--")
-            valor.get_style_context().add_class("value")
-            valor.set_halign(Gtk.Align.END)
-            valor.set_hexpand(True)
-            grid_s.attach(valor, 1, fila, 1, 1)
-            self.campos[clave] = valor
-            fila += 1
+        filas = [
+            (("Gov", "gob"), ("EPP", "epp")),
+            (("Swap", "swappiness"), ("vfs", "vfs")),
+            (("Dirty", "dirty"), ("Pend", "pend")),
+            (("Aplic", "aplicadas"), ("ClamAV", "clamav")),
+            (("Amen", "amenazas"), ("Cuar", "cuarentena")),
+        ]
+        for fila, pares in enumerate(filas):
+            for col, (texto, clave) in enumerate(pares):
+                etiqueta = Gtk.Label(label=texto)
+                etiqueta.get_style_context().add_class("stat")
+                etiqueta.set_halign(Gtk.Align.START)
+                grid.attach(etiqueta, col * 2, fila, 1, 1)
+                valor = Gtk.Label(label="--")
+                valor.get_style_context().add_class("value")
+                valor.set_halign(Gtk.Align.END)
+                valor.set_hexpand(True)
+                grid.attach(valor, col * 2 + 1, fila, 1, 1)
+                self.campos[clave] = valor
 
         # ── Glándula pineal virtual ─────────────────────────────────
         sep_p = Gtk.Box()
@@ -260,8 +237,8 @@ class WidgetOrganismo(Gtk.Window):
         self.lbl_mente.set_valign(Gtk.Align.START)
         self.lbl_mente.set_line_wrap(True)
         self.lbl_mente.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
-        self.lbl_mente.set_max_width_chars(26)
-        self.lbl_mente.set_lines(6)
+        self.lbl_mente.set_max_width_chars(30)
+        self.lbl_mente.set_lines(3)
         self.lbl_mente.set_ellipsize(Pango.EllipsizeMode.END)
         tarjeta.pack_start(self.lbl_mente, False, False, 0)
 
@@ -566,8 +543,8 @@ class WidgetOrganismo(Gtk.Window):
         if fresco:
             probs = salud.get("problemas") or []
             if probs:
-                lineas = [f"⚠ {p.get('titulo', '')}: {p.get('detalle', '')}" for p in probs[:2]]
-                self.lbl_diag.set_text("\n".join(lineas))
+                p0 = probs[0]
+                self.lbl_diag.set_text(f"⚠ {p0.get('titulo', '')}: {p0.get('detalle', '')}")
                 self.lbl_diag.set_tooltip_text(
                     "\n".join(f"[{p.get('severidad', '').upper()}] {p.get('titulo', '')}: "
                               f"{p.get('detalle', '')}" for p in probs))
@@ -644,9 +621,9 @@ class WidgetOrganismo(Gtk.Window):
             if clam.get("disponible"):
                 firmas = clam.get("firmas")
                 if isinstance(firmas, (int, float)):
-                    txt = f"{float(firmas) / 1000.0:.1f}k firmas"
+                    txt = f"{float(firmas) / 1000.0:.1f}k"
                 else:
-                    txt = str(clam.get("motor") or "activo")
+                    txt = str(clam.get("motor") or "on")
                 self.campos["clamav"].set_text(txt)
                 self.campos["clamav"].set_tooltip_text(
                     f"{clam.get('motor')} · {clam.get('version')} · "
