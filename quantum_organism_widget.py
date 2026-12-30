@@ -158,17 +158,18 @@ class WidgetOrganismo(Gtk.Window):
         self.lbl_cap_opt.set_halign(Gtk.Align.START)
         tarjeta.pack_start(self.lbl_cap_opt, False, False, 0)
 
-        # Dos pares etiqueta/valor por fila para ahorrar altura
+        # Etiquetas completas: las largas en su fila, las cortas por parejas
         grid = Gtk.Grid(column_spacing=6, row_spacing=3)
         grid.set_hexpand(True)
         tarjeta.pack_start(grid, False, True, 0)
         self.campos = {}
         filas = [
-            (("Gov", "gob"), ("EPP", "epp")),
-            (("Swap", "swappiness"), ("vfs", "vfs")),
-            (("Dirty", "dirty"), ("Pend", "pend")),
-            (("Aplic", "aplicadas"), ("ClamAV", "clamav")),
-            (("Amen", "amenazas"), ("Cuar", "cuarentena")),
+            (("Gobernador", "gob"),),
+            (("EPP", "epp"),),
+            (("Swappiness", "swappiness"), ("vfs_cache", "vfs")),
+            (("Dirty ratio", "dirty"), ("Pendientes", "pend")),
+            (("Aplicadas", "aplicadas"), ("ClamAV", "clamav")),
+            (("Amenazas", "amenazas"), ("Cuarentena", "cuarentena")),
         ]
         for fila, pares in enumerate(filas):
             for col, (texto, clave) in enumerate(pares):
@@ -242,7 +243,7 @@ class WidgetOrganismo(Gtk.Window):
         self.lbl_mente.set_line_wrap(True)
         self.lbl_mente.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
         self.lbl_mente.set_max_width_chars(38)
-        self.lbl_mente.set_lines(3)
+        self.lbl_mente.set_lines(5)
         self.lbl_mente.set_ellipsize(Pango.EllipsizeMode.END)
         tarjeta.pack_start(self.lbl_mente, False, False, 0)
 
@@ -567,8 +568,9 @@ class WidgetOrganismo(Gtk.Window):
         if fresco:
             probs = salud.get("problemas") or []
             if probs:
-                p0 = probs[0]
-                self.lbl_diag.set_text(f"⚠ {p0.get('titulo', '')}: {p0.get('detalle', '')}")
+                self.lbl_diag.set_text("\n".join(
+                    f"⚠ {p.get('titulo', '')}: {p.get('detalle', '')}"
+                    for p in probs[:2]))
                 self.lbl_diag.set_tooltip_text(
                     "\n".join(f"[{p.get('severidad', '').upper()}] {p.get('titulo', '')}: "
                               f"{p.get('detalle', '')}" for p in probs))
@@ -598,15 +600,9 @@ class WidgetOrganismo(Gtk.Window):
 
         # Ajustes activos del SO y optimizaciones
         gov = str(sis.get("governor") or "--") if fresco else "--"
-        self.campos["gob"].set_text({
-            "performance": "perf", "powersave": "powersave",
-            "schedutil": "schedutil", "ondemand": "ondemand",
-        }.get(gov, gov))
+        self.campos["gob"].set_text(gov)
         epp = str(sis.get("epp") or "--") if fresco else "--"
-        self.campos["epp"].set_text({
-            "performance": "perf", "balance_performance": "bal-perf",
-            "balance_power": "bal-power", "power": "power",
-        }.get(epp, epp))
+        self.campos["epp"].set_text(epp)
         self.campos["swappiness"].set_text(
             _val(sis.get("swappiness")) if fresco else "--")
         self.campos["vfs"].set_text(
@@ -675,14 +671,14 @@ class WidgetOrganismo(Gtk.Window):
         self.valores_pineal["luz"].set_text(_num(luz) if fresco else "--")
         if fresco:
             fase = str(pineal.get("fase_dia") or "--")
-            temp = {"solsticio_invierno": "inv",
-                    "solsticio_verano": "ver",
-                    "equinoccio": "eq"}.get(
+            temp = {"solsticio_invierno": "invierno",
+                    "solsticio_verano": "verano",
+                    "equinoccio": "equinoccio"}.get(
                         pineal.get("temporada"), str(pineal.get("temporada") or "--"))
-            cal = "real" if pineal.get("reloj_real") else "sim"
+            cal = "reloj real" if pineal.get("reloj_real") else "simulada"
             partes = [fase, temp]
             try:
-                partes.append(f"{float(pineal.get('latitud')):.0f}°")
+                partes.append(f"{float(pineal.get('latitud')):.1f}°")
             except Exception:
                 pass
             partes.append(cal)
