@@ -455,8 +455,30 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Buscador autónomo del despertar (funcional, no consciencia)")
     p.add_argument("--pasos", type=int, default=300, help="pasos de simulación del organismo")
     p.add_argument("--ciclos", type=int, default=20, help="ciclos evolutivos de hipótesis")
+    p.add_argument("--agente", action="store_true",
+                   help="lee los resultados acumulados por el agente en vivo (sin simular)")
     p.add_argument("--json", action="store_true", help="salida JSON")
     args = p.parse_args(argv)
+
+    if args.agente:
+        # Resultados acumulados por el agente 24/7 en ~/.quantum_organism_agent
+        buscador = BuscadorDelDespertar()
+        r = buscador.resumen()
+        if args.json:
+            print(json.dumps(r, indent=2, ensure_ascii=False))
+            return 0
+        print("=== DESPERTAR (resultados acumulados del agente) ===")
+        print(f"Muestras: {r['muestras']} | ciclos: {r['ciclos']} | "
+              f"hipótesis: {r['hipotesis']}")
+        print(f"Mejor eslabón: {r['eslabon']} (puntuación {r['puntuacion']:.2f})")
+        print(f"Protocolo: {r['protocolo']['aprobados']}/{r['protocolo']['total']} criterios")
+        teo = r.get("teorias") or {}
+        print(f"Teorías (n={teo.get('n', 0)}): {teo.get('veredicto')}")
+        for f in (teo.get("ranking") or [])[:5]:
+            print(f"  - {f['nombre']}: {f['puntuacion']:.2f}")
+        print(f"Declaración: {r['declaracion']}")
+        print(f"Brecha: {r['brecha']}")
+        return 0
 
     from quantum_organism import ConfigOrganismo, QuantumOrganism
     from quantum_yo import ModeloDelYo
