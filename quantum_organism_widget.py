@@ -37,6 +37,7 @@ except Exception:  # pragma: no cover
 
 STATE_PATH = Path.home() / ".quantum_organism_agent" / "state.json"
 GAP = 12  # separación vertical con el widget macOS de arriba
+ANCHO_EXTRA = 64  # un poco más ancho que el de arriba para leer todo el texto
 
 CSS = """
 window { background-color: transparent; }
@@ -138,13 +139,16 @@ class WidgetOrganismo(Gtk.Window):
         self.lbl_diag.set_halign(Gtk.Align.START)
         self.lbl_diag.set_line_wrap(True)
         self.lbl_diag.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
-        self.lbl_diag.set_max_width_chars(28)
+        self.lbl_diag.set_max_width_chars(38)
         tarjeta.pack_start(self.lbl_diag, False, False, 0)
 
         self.lbl_ultima = Gtk.Label(label="última mejora: --")
         self.lbl_ultima.get_style_context().add_class("stat")
         self.lbl_ultima.set_halign(Gtk.Align.START)
-        self.lbl_ultima.set_max_width_chars(28)
+        self.lbl_ultima.set_max_width_chars(38)
+        self.lbl_ultima.set_line_wrap(True)
+        self.lbl_ultima.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        self.lbl_ultima.set_lines(2)
         self.lbl_ultima.set_ellipsize(Pango.EllipsizeMode.END)
         tarjeta.pack_start(self.lbl_ultima, False, False, 0)
 
@@ -217,7 +221,7 @@ class WidgetOrganismo(Gtk.Window):
         self.lbl_pineal_info = Gtk.Label(label="fase -- · --")
         self.lbl_pineal_info.get_style_context().add_class("stat")
         self.lbl_pineal_info.set_halign(Gtk.Align.START)
-        self.lbl_pineal_info.set_max_width_chars(30)
+        self.lbl_pineal_info.set_max_width_chars(38)
         self.lbl_pineal_info.set_ellipsize(Pango.EllipsizeMode.END)
         tarjeta.pack_start(self.lbl_pineal_info, False, False, 0)
 
@@ -237,7 +241,7 @@ class WidgetOrganismo(Gtk.Window):
         self.lbl_mente.set_valign(Gtk.Align.START)
         self.lbl_mente.set_line_wrap(True)
         self.lbl_mente.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
-        self.lbl_mente.set_max_width_chars(30)
+        self.lbl_mente.set_max_width_chars(38)
         self.lbl_mente.set_lines(3)
         self.lbl_mente.set_ellipsize(Pango.EllipsizeMode.END)
         tarjeta.pack_start(self.lbl_mente, False, False, 0)
@@ -249,7 +253,7 @@ class WidgetOrganismo(Gtk.Window):
         self.lbl_motor = Gtk.Label(label="motor: --")
         self.lbl_motor.get_style_context().add_class("stat")
         self.lbl_motor.set_halign(Gtk.Align.START)
-        self.lbl_motor.set_max_width_chars(30)
+        self.lbl_motor.set_max_width_chars(40)
         self.lbl_motor.set_ellipsize(Pango.EllipsizeMode.END)
         tarjeta.pack_start(self.lbl_motor, False, False, 0)
 
@@ -470,12 +474,22 @@ class WidgetOrganismo(Gtk.Window):
         geo = self._geometria_macos()
         if geo is not None:
             x, y, w, h = geo
-            if self._ancho_macos != w:
-                self._ancho_macos = w
-                self.set_size_request(w, -1)
+            ancho = w + ANCHO_EXTRA
+            pantalla = Gdk.Display.get_default()
+            try:
+                monitor = pantalla.get_monitor_at_point(x, y)
+            except Exception:
+                monitor = pantalla.get_primary_monitor()
+            gm = monitor.get_geometry()
+            # Centrado bajo el widget de arriba, sin salirse del monitor
+            x = x - (ancho - w) // 2
+            x = max(gm.x + 8, min(x, gm.x + gm.width - ancho - 8))
+            if self._ancho_macos != ancho:
+                self._ancho_macos = ancho
+                self.set_size_request(ancho, -1)
             tam = self.get_size()
-            if tam[0] != w:
-                self.resize(w, max(1, tam[1]))
+            if tam[0] != ancho:
+                self.resize(ancho, max(1, tam[1]))
             self.move(x, y + h + GAP)
         else:
             pantalla = Gdk.Display.get_default()
