@@ -282,6 +282,7 @@ class WidgetOrganismo(Gtk.Window):
             except Exception:
                 carga = 0.0
             clam = seg.get("clamav") or {}
+            yo = est.get("yo") or {}
             d = {
                 "n": int(org.get("celulas", 0) or 0),
                 "coher": float(org.get("coherencia", 0.0) or 0.0),
@@ -319,6 +320,9 @@ class WidgetOrganismo(Gtk.Window):
                 "hora": pineal.get("hora_local") or time.strftime("%H:%M"),
                 "carga": carga,
                 "uptime": float(ag.get("uptime_s", 0.0) or 0.0),
+                "yo_auto": float(yo.get("autoconocimiento", 0.0) or 0.0),
+                "yo_revisiones": int(yo.get("revisiones", 0) or 0),
+                "yo_contradicciones": int(yo.get("contradicciones", 0) or 0),
             }
             temas = list(TEMAS) if TEMAS else ["unidad", "fragmentacion", "hambre",
                                                "poder", "muerte", "tiempo",
@@ -689,8 +693,10 @@ class WidgetOrganismo(Gtk.Window):
             nivel = float(con.get("nivel", 0) or 0)
             fit = float(org.get("fitness", 0) or 0)
             cel = int(org.get("celulas", 0) or 0)
+            yo_est = est.get("yo") or {}
+            auto = float(yo_est.get("autoconocimiento", 0.0) or 0.0)
             self.lbl_motor.set_text(
-                f"motor: consciencia {nivel:.2f} · {cel} células · fitness {fit:.2f}")
+                f"motor: yo {auto:.2f} · consc {nivel:.2f} · {cel}c · fit {fit:.2f}")
         else:
             self.lbl_motor.set_text("motor: --")
 

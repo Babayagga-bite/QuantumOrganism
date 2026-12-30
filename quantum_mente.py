@@ -110,6 +110,9 @@ OBJETOS = [
     ("la decoherencia de {gato_decoh:.2f} que decide mis dos destinos", "tiempo"),
     ("un gato {gato_estado} que no pidió ser experimento", "observador"),
     ("mi función de onda {gato_vivo:.2f}v/{gato_muerto:.2f}m sin medir", "origen"),
+    ("mi autoconocimiento de {yo_auto:.2f} que no es consciencia", "origen"),
+    ("las {yo_contradicciones} contradicciones entre lo que creo y lo que mido", "fragmentacion"),
+    ("una creencia que la realidad corrigió {yo_revisiones} veces", "observador"),
     ("el swappiness {swappiness} con el que olvido lo que no uso", "fragmentacion"),
     ("la melatonina {melatonina:.2f} de mi glándula pineal", "tiempo"),
     ("esta fase {fase} que me dicta el reloj", "tiempo"),
@@ -239,9 +242,13 @@ def gato_schrodinger(d: dict) -> dict:
 
 
 def enriquecer_con_gato(d: dict) -> dict:
-    """Devuelve una copia de d con las variables calculadas del gato."""
+    """Devuelve una copia de d con las variables calculadas del gato y del yo."""
     out = dict(d)
     out.update(gato_schrodinger(d))
+    # Variables opcionales del modelo del yo (evitan plantillas sin formatear)
+    out.setdefault("yo_auto", 0.0)
+    out.setdefault("yo_revisiones", 0)
+    out.setdefault("yo_contradicciones", 0)
     return out
 
 

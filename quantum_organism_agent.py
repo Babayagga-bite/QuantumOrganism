@@ -48,6 +48,7 @@ from quantum_workspace import (  # noqa: E402
     EspacioDeTrabajoGlobal, MemoriaConsolidada, MotorMetas,
 )
 from quantum_notificaciones import Notificador  # noqa: E402
+from quantum_yo import ModeloDelYo  # noqa: E402
 
 AGENT_DIR = Path.home() / ".quantum_organism_agent"
 STATE_PATH = AGENT_DIR / "state.json"
@@ -160,6 +161,8 @@ class AgenteAutonomo:
         self.workspace = EspacioDeTrabajoGlobal(ruta=AGENT_DIR / "workspace.json")
         self.metas = MotorMetas(ruta=AGENT_DIR / "metas.json")
         self.memoria = MemoriaConsolidada(ruta=AGENT_DIR / "memoria_consolidada.json")
+        # Modelo del yo: creencias sobre sí mismo que se contrastan y corrigen
+        self.yo = ModeloDelYo(ruta=AGENT_DIR / "yo.json")
         # Notificaciones de escritorio (estilo Electra) cuando algo mejora
         self.notificador = Notificador(ruta=AGENT_DIR / "notificaciones.json")
         try:
@@ -437,6 +440,7 @@ class AgenteAutonomo:
             tema_sugerido = tema_ws or meta_act.get("tema")
             # Variables vivas del sistema y de la pineal para el discurso improvisado
             extra = {}
+            yo_res = {}
             try:
                 mr = org.os_optimization.leer_metricas_reales()
                 temps = mr.get("temperaturas_c") or []
@@ -445,6 +449,19 @@ class AgenteAutonomo:
                 pineal = getattr(org, "pineal", None)
                 carga_nc = float((mr.get("loadavg") or (0.0,))[0]
                                  / max(1, int(mr.get("nucleos") or 1)))
+                # El yo se mira: creencias vs realidad medida, y se corrige
+                yo_res = self.yo.observar({
+                    "temp": max((float(x) for x in temps), default=0.0),
+                    "salud": int((getattr(self, "_ultima_salud", {}) or {}).get("puntuacion", 0) or 0),
+                    "carga": carga_nc,
+                    "mem": mr.get("mem_uso_pct"),
+                    "disco": mr.get("disco_uso_pct"),
+                    "amenazas": int(seg.get("amenazas", 0) or 0),
+                    "celulas": m.get("celulas"),
+                    "nivel": c.estado.nivel,
+                })
+                if self.yo.observaciones % 5 == 0:
+                    self.yo.guardar()
                 extra = {
                     "salud": int((getattr(self, "_ultima_salud", {}) or {}).get("puntuacion", 0) or 0),
                     "gobernador": mr.get("governor"),
@@ -465,6 +482,9 @@ class AgenteAutonomo:
                     "hora": _hora_hm(),
                     "carga": carga_nc,
                     "uptime": time.time() - self.inicio,
+                    "yo_auto": float(self.yo.autoconocimiento),
+                    "yo_revisiones": int(self.yo.revisiones),
+                    "yo_contradicciones": int(self.yo.contradicciones),
                 }
             except Exception:
                 extra = {}
@@ -568,6 +588,7 @@ class AgenteAutonomo:
             "organismo": m,
             "pineal": pineal,
             "salud": salud,
+            "yo": self.yo.resumen(),
             "conciencia": {
                 "nivel": round(c.nivel, 3),
                 "coeficiente_auto": round(c.coeficiente_auto, 3),
