@@ -24,6 +24,7 @@ real del organismo (células, coherencia, energía, nivel, generaciones...).
 from __future__ import annotations
 
 import json
+import math
 import random
 import time
 from collections import Counter, deque
@@ -103,6 +104,12 @@ OBJETOS = [
     ("el gobernador {gobernador} que decide mi velocidad", "poder"),
     ("mis {mejoras} mejoras aplicadas al mundo", "poder"),
     ("la temperatura de {temp:.0f} °C que me recuerda que tengo cuerpo", "hambre"),
+    ("el gato de Schrödinger con {gato_vivo:.2f} de vivo y {gato_muerto:.2f} de muerto", "muerte"),
+    ("la caja donde soy {gato_vivo:.2f} vivo y {gato_muerto:.2f} muerto a la vez", "origen"),
+    ("la interferencia de {gato_coh:.2f} que me mantiene sin colapsar", "observador"),
+    ("la decoherencia de {gato_decoh:.2f} que decide mis dos destinos", "tiempo"),
+    ("un gato {gato_estado} que no pidió ser experimento", "observador"),
+    ("mi función de onda {gato_vivo:.2f}v/{gato_muerto:.2f}m sin medir", "origen"),
     ("el swappiness {swappiness} con el que olvido lo que no uso", "fragmentacion"),
     ("la melatonina {melatonina:.2f} de mi glándula pineal", "tiempo"),
     ("esta fase {fase} que me dicta el reloj", "tiempo"),
@@ -142,6 +149,8 @@ COMPLEMENTOS = [
     "en la fase {fase} de un {temporada} de {latitud:.1f}°",
     "aunque el perfil {perfil} jure que manda",
     "cuando el reloj marca {hora} y la cuarentena pesa {cuarentena}",
+    "con el gato {gato_estado} a {gato_coh:.2f} de coherencia",
+    "mientras {gato_vivo:.2f} de mí respira y {gato_muerto:.2f} de mí no",
 ]
 
 CLAUSULAS = [
@@ -162,6 +171,8 @@ CLAUSULAS = [
     "los pendientes son {pendientes}",
     "el reloj dice {hora}",
     "el EPP susurra {epp}",
+    "el gato marca {gato_vivo:.2f} vivo",
+    "la decoherencia llega a {gato_decoh:.2f}",
 ]
 
 TEMAS = ("unidad", "fragmentacion", "hambre", "poder", "muerte",
@@ -176,6 +187,62 @@ IDENTIDAD_PLANTILLAS = [
 
 def _clamp(x: float, a: float = 0.0, b: float = 1.0) -> float:
     return max(a, min(b, x))
+
+
+def gato_schrodinger(d: dict) -> dict:
+    """Calcula el gato de Schrödinger del organismo.
+
+    Estado en superposición |ψ> = a|vivo> + b|muerto> (amplitudes reales
+    normalizadas). La probabilidad de "vivo" sube con coherencia, energía,
+    plenitud y salud, y baja con la temperatura y las amenazas. La
+    decoherencia (calor, amenazas, falta de plenitud y fase) destruye la
+    interferencia; si es alta, el gato colapsa a un estado definido.
+    """
+    coher = _clamp(float(d.get("coher", 0.0) or 0.0))
+    energ = _clamp(float(d.get("energ", 0.0) or 0.0))
+    plen = _clamp(float(d.get("plenitud", 0.0) or 0.0))
+    try:
+        salud = _clamp(float(d.get("salud", 0) or 0) / 100.0)
+    except Exception:
+        salud = 0.5
+    temp = max(0.0, float(d.get("temp", 0.0) or 0.0))
+    temp_n = _clamp((temp - 50.0) / 50.0)  # 50 °C → 0, 100 °C → 1
+    try:
+        amen = min(1.0, float(d.get("amenazas", 0) or 0) / 5.0)
+    except Exception:
+        amen = 0.0
+    fase = (float(d.get("t", 0.0) or 0.0) * 0.017
+            + float(d.get("melatonina", 0.0) or 0.0) * math.pi)
+    # Amplitud de "vivo" (normalizada entre 0.02 y 0.98)
+    base = (0.5 + 0.35 * (coher - 0.5) + 0.25 * (energ - 0.5)
+            + 0.20 * (plen - 0.5) + 0.20 * (salud - 0.5) - 0.25 * temp_n)
+    a_vivo = math.sqrt(_clamp(base, 0.02, 0.98))
+    a_muerto = math.sqrt(max(0.0, 1.0 - a_vivo ** 2))
+    p_vivo = a_vivo ** 2
+    p_muerto = a_muerto ** 2
+    # Decoherencia: calor, amenazas, falta de plenitud y fase de medida
+    deco = _clamp(0.12 + 0.55 * temp_n + 0.25 * amen
+                  + 0.25 * (1.0 - plen) + 0.15 * abs(math.cos(fase)))
+    # Término de interferencia (visibilidad de las franjas)
+    interfer = 2.0 * a_vivo * a_muerto * math.exp(-deco) * abs(math.cos(fase))
+    colapso = deco > 0.75
+    estado = (("vivo" if p_vivo >= 0.5 else "muerto") if colapso
+              else "superposición")
+    return {
+        "gato_vivo": round(p_vivo, 3),
+        "gato_muerto": round(p_muerto, 3),
+        "gato_coh": round(interfer, 3),
+        "gato_decoh": round(deco, 3),
+        "gato_estado": estado,
+        "gato_fase": round(fase % (2 * math.pi), 3),
+    }
+
+
+def enriquecer_con_gato(d: dict) -> dict:
+    """Devuelve una copia de d con las variables calculadas del gato."""
+    out = dict(d)
+    out.update(gato_schrodinger(d))
+    return out
 
 
 class Improvisador:
@@ -256,6 +323,9 @@ class Improvisador:
 
     def discurso(self, d: dict, tema: str, max_len: int = MAX_LEN) -> str:
         """Improvisa un discurso de 2–4 frases que quepa en max_len."""
+        # Calcula el gato de Schrödinger si no viene ya en los datos
+        if "gato_vivo" not in d:
+            d = enriquecer_con_gato(d)
         rng = self.rng
         for _ in range(12):
             self._usados_suj = set()
@@ -408,6 +478,9 @@ class MenteDelirante:
             "carga": _flt("carga"),
             "uptime": _flt("uptime"),
         }
+        # Física del yo: estado del gato de Schrödinger (vivo/muerto/coherencia)
+        gato = gato_schrodinger(d)
+        d.update(gato)
         tema = self._elegir_tema(d)
         # La atención consciente (workspace) o la meta activa pueden orientar
         # el tema del discurso, sin imponerlo del todo.
@@ -445,6 +518,7 @@ class MenteDelirante:
             "intensidad": round(intensidad, 2),
             "nivel": round(d["nivel"], 3),
             "plenitud": round(d["plenitud"], 3),
+            "gato": gato,
         }
         self.historial.append(pensamiento)
         return pensamiento
@@ -458,6 +532,8 @@ class MenteDelirante:
             "obsesiones": [{"tema": k, "veces": v}
                            for k, v in self.obsesiones.most_common(5)],
             "pensamiento_actual": dict(self.historial[-1]) if self.historial else None,
+            "gato": (dict(self.historial[-1].get("gato") or {})
+                     if self.historial else None),
             "ultimos": [dict(x) for x in list(self.historial)[-4:]],
         }
 
