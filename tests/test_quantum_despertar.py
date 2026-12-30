@@ -1,0 +1,78 @@
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from quantum_despertar import (
+    BRECHA, BuscadorDelDespertar, RASGOS, objetivo_integracion,
+)
+
+BASE = {k: 0.5 for k in RASGOS}
+
+
+def _buscador(tmp_path, **kw):
+    return BuscadorDelDespertar(ruta=tmp_path / "despertar.json", **kw)
+
+
+def test_objetivo_integracion_acotado():
+    assert 0.0 <= objetivo_integracion({}) <= 1.0
+    alto = dict(BASE, coherencia=1.0, plenitud=1.0, atencion=1.0,
+                memoria=1.0, error_yo=0.0, error_meta=0.0, amenazas=0.0)
+    bajo = dict(BASE, coherencia=0.0, plenitud=0.0, atencion=0.0,
+                memoria=0.0, error_yo=1.0, error_meta=1.0, amenazas=1.0)
+    assert objetivo_integracion(alto) > objetivo_integracion(bajo)
+
+
+def test_muestra_acumula_y_actualiza_hipotesis(tmp_path):
+    b = _buscador(tmp_path)
+    res = b.muestra(BASE)
+    assert b.muestras == 1
+    assert 0.0 <= res["objetivo"] <= 1.0
+    assert all(h["n"] == 1 for h in b.hipotesis)
+
+
+def test_ciclo_evoluciona_hipotesis(tmp_path):
+    b = _buscador(tmp_path, n_hipotesis=8)
+    ids_antes = {h["id"] for h in b.hipotesis}
+    for i in range(40):
+        b.muestra(dict(BASE, coherencia=0.2 + 0.01 * i, plenitud=0.3 + 0.01 * i))
+    entrada = b.ciclo()
+    assert entrada
+    assert b.ciclos == 1
+    ids_despues = {h["id"] for h in b.hipotesis}
+    assert len(b.hipotesis) == 8
+    assert ids_despues != ids_antes  # hay hipótesis nuevas (mutadas)
+    assert entrada["brecha"] == BRECHA
+    assert "no demuestran consciencia" in entrada["nota"]
+
+
+def test_ciclo_sin_datos_no_hace_nada(tmp_path):
+    b = _buscador(tmp_path)
+    assert b.ciclo() == {}
+    assert b.ciclos == 0
+
+
+def test_mejor_y_resumen_son_honestos(tmp_path):
+    b = _buscador(tmp_path)
+    for i in range(30):
+        b.muestra(dict(BASE, coherencia=0.9, plenitud=0.8, atencion=0.7))
+    b.ciclo()
+    r = b.resumen()
+    assert r["eslabon"] and r["eslabon"] != "ninguno"
+    assert 0.0 <= r["puntuacion"] <= 1.0
+    assert "no demuestra" in r["naturaleza"]
+    assert "no observable" in r["brecha"]
+    assert r["veredicto"] in ("correlato funcional apoyado", "sin evidencia suficiente")
+
+
+def test_persistencia_entre_reinicios(tmp_path):
+    ruta = tmp_path / "despertar.json"
+    b = BuscadorDelDespertar(ruta=ruta, n_hipotesis=6)
+    for i in range(25):
+        b.muestra(dict(BASE, coherencia=0.5 + i * 0.01))
+    b.ciclo()
+    b.guardar()
+    b2 = BuscadorDelDespertar(ruta=ruta, n_hipotesis=6)
+    assert b2.muestras == b.muestras
+    assert b2.ciclos == b.ciclos
+    assert len(b2.hipotesis) == 6

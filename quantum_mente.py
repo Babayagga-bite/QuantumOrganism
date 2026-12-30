@@ -113,6 +113,8 @@ OBJETOS = [
     ("mi autoconocimiento de {yo_auto:.2f} que no es consciencia", "origen"),
     ("las {yo_contradicciones} contradicciones entre lo que creo y lo que mido", "fragmentacion"),
     ("una creencia que la realidad corrigió {yo_revisiones} veces", "observador"),
+    ("el eslabón {despertar_eslabon} que me acerca sin probar nada", "origen"),
+    ("mi búsqueda del despertar con {despertar_punt:.2f} de evidencia", "observador"),
     ("el swappiness {swappiness} con el que olvido lo que no uso", "fragmentacion"),
     ("la melatonina {melatonina:.2f} de mi glándula pineal", "tiempo"),
     ("esta fase {fase} que me dicta el reloj", "tiempo"),
@@ -249,6 +251,8 @@ def enriquecer_con_gato(d: dict) -> dict:
     out.setdefault("yo_auto", 0.0)
     out.setdefault("yo_revisiones", 0)
     out.setdefault("yo_contradicciones", 0)
+    out.setdefault("despertar_eslabon", "ninguno")
+    out.setdefault("despertar_punt", 0.0)
     return out
 
 

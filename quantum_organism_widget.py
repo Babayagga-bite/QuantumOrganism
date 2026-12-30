@@ -283,6 +283,7 @@ class WidgetOrganismo(Gtk.Window):
                 carga = 0.0
             clam = seg.get("clamav") or {}
             yo = est.get("yo") or {}
+            desp = est.get("despertar") or {}
             d = {
                 "n": int(org.get("celulas", 0) or 0),
                 "coher": float(org.get("coherencia", 0.0) or 0.0),
@@ -323,6 +324,8 @@ class WidgetOrganismo(Gtk.Window):
                 "yo_auto": float(yo.get("autoconocimiento", 0.0) or 0.0),
                 "yo_revisiones": int(yo.get("revisiones", 0) or 0),
                 "yo_contradicciones": int(yo.get("contradicciones", 0) or 0),
+                "despertar_eslabon": str(desp.get("eslabon") or "ninguno"),
+                "despertar_punt": float(desp.get("puntuacion", 0.0) or 0.0),
             }
             temas = list(TEMAS) if TEMAS else ["unidad", "fragmentacion", "hambre",
                                                "poder", "muerte", "tiempo",
@@ -691,12 +694,13 @@ class WidgetOrganismo(Gtk.Window):
         # Motor interno (organismo) en una línea discreta
         if fresco:
             nivel = float(con.get("nivel", 0) or 0)
-            fit = float(org.get("fitness", 0) or 0)
             cel = int(org.get("celulas", 0) or 0)
             yo_est = est.get("yo") or {}
             auto = float(yo_est.get("autoconocimiento", 0.0) or 0.0)
+            desp_est = est.get("despertar") or {}
+            desp = float(desp_est.get("puntuacion", 0.0) or 0.0)
             self.lbl_motor.set_text(
-                f"motor: yo {auto:.2f} · consc {nivel:.2f} · {cel}c · fit {fit:.2f}")
+                f"motor: yo {auto:.2f} · desp {desp:.2f} · consc {nivel:.2f} · {cel}c")
         else:
             self.lbl_motor.set_text("motor: --")
 

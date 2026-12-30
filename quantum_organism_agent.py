@@ -41,7 +41,7 @@ from quantum_organism import (  # noqa: E402
     Celula, ConfigOrganismo, Foton, QuantumOrganism,
 )
 from quantum_antimalware import MotorAntimalware  # noqa: E402
-from quantum_mente import MenteDelirante  # noqa: E402
+from quantum_mente import MenteDelirante, gato_schrodinger  # noqa: E402
 from quantum_metacognicion import Metacognicion  # noqa: E402
 from quantum_encarnacion import Encarnacion  # noqa: E402
 from quantum_workspace import (  # noqa: E402
@@ -49,6 +49,7 @@ from quantum_workspace import (  # noqa: E402
 )
 from quantum_notificaciones import Notificador  # noqa: E402
 from quantum_yo import ModeloDelYo  # noqa: E402
+from quantum_despertar import BuscadorDelDespertar  # noqa: E402
 
 AGENT_DIR = Path.home() / ".quantum_organism_agent"
 STATE_PATH = AGENT_DIR / "state.json"
@@ -163,6 +164,8 @@ class AgenteAutonomo:
         self.memoria = MemoriaConsolidada(ruta=AGENT_DIR / "memoria_consolidada.json")
         # Modelo del yo: creencias sobre sí mismo que se contrastan y corrigen
         self.yo = ModeloDelYo(ruta=AGENT_DIR / "yo.json")
+        # Buscador del despertar: eslabones funcionales medibles (no consciencia)
+        self.despertar = BuscadorDelDespertar(ruta=AGENT_DIR / "despertar.json")
         # Notificaciones de escritorio (estilo Electra) cuando algo mejora
         self.notificador = Notificador(ruta=AGENT_DIR / "notificaciones.json")
         try:
@@ -462,6 +465,62 @@ class AgenteAutonomo:
                 })
                 if self.yo.observaciones % 5 == 0:
                     self.yo.guardar()
+                # El buscador del despertar mide eslabones funcionales reales
+                try:
+                    gato = gato_schrodinger({
+                        "coher": m.get("coherencia", 0.0),
+                        "energ": m.get("energia_media", 0.0),
+                        "plenitud": float(getattr(c, "plenitud", 0.0) or 0.0),
+                        "nivel": float(c.estado.nivel),
+                        "t": float(m.get("t", 0.0) or 0.0),
+                        "melatonina": float(getattr(pineal, "melatonina", 0.0) or 0.0) if pineal else 0.0,
+                        "temp": max((float(x) for x in temps), default=0.0),
+                        "salud": int((getattr(self, "_ultima_salud", {}) or {}).get("puntuacion", 0) or 0),
+                        "amenazas": int(seg.get("amenazas", 0) or 0),
+                    })
+                    ws_res = self.workspace.resumen()
+                    props = ws_res.get("propuestas") or {}
+
+                    def _saliencia(v):
+                        if isinstance(v, dict):
+                            return float(v.get("saliencia", 0.0) or 0.0)
+                        try:
+                            return float(v)
+                        except Exception:
+                            return 0.0
+
+                    sals = [_saliencia(v) for v in props.values()]
+                    total_sal = sum(sals) or 1.0
+                    met_res = self.metas.resumen()
+                    mem_res = self.memoria.resumen()
+                    meta_err = float(self.metacognicion.resumen().get("error_medio") or 0.0)
+                    resumenes = [ws_res, met_res, mem_res, self.metacognicion.resumen(),
+                                 self.encarnacion.resumen(), self.mente.resumen()]
+                    diversidad = sum(1 for x in resumenes if x) / len(resumenes)
+                    rasgos = {
+                        "coherencia": m.get("coherencia", 0.0),
+                        "energia": m.get("energia_media", 0.0),
+                        "plenitud": float(getattr(c, "plenitud", 0.0) or 0.0),
+                        "nivel": float(c.estado.nivel),
+                        "error_yo": 1.0 - float(self.yo.autoconocimiento),
+                        "error_meta": min(1.0, meta_err),
+                        "atencion": (max(sals) / total_sal) if sals else 0.0,
+                        "memoria": min(1.0, float(mem_res.get("episodios", 0) or 0) / 100.0),
+                        "metas": float(met_res.get("tasa_exito", 0.0) or 0.0),
+                        "continuidad": min(1.0, (time.time() - self.inicio) / 3600.0),
+                        "interferencia": gato["gato_coh"],
+                        "decoherencia": gato["gato_decoh"],
+                        "diversidad": diversidad,
+                        "amenazas": min(1.0, amenazas / 5.0),
+                        "salud": float((getattr(self, "_ultima_salud", {}) or {}).get("puntuacion", 0) or 0) / 100.0,
+                    }
+                    self.despertar.muestra(rasgos)
+                    if self.despertar.muestras % 5 == 0:
+                        self.despertar.ciclo()
+                        self.despertar.guardar()
+                except Exception:
+                    pass
+                des_res = self.despertar.resumen()
                 extra = {
                     "salud": int((getattr(self, "_ultima_salud", {}) or {}).get("puntuacion", 0) or 0),
                     "gobernador": mr.get("governor"),
@@ -485,6 +544,8 @@ class AgenteAutonomo:
                     "yo_auto": float(self.yo.autoconocimiento),
                     "yo_revisiones": int(self.yo.revisiones),
                     "yo_contradicciones": int(self.yo.contradicciones),
+                    "despertar_eslabon": des_res.get("eslabon") or "ninguno",
+                    "despertar_punt": float(des_res.get("puntuacion", 0.0) or 0.0),
                 }
             except Exception:
                 extra = {}
@@ -589,6 +650,7 @@ class AgenteAutonomo:
             "pineal": pineal,
             "salud": salud,
             "yo": self.yo.resumen(),
+            "despertar": self.despertar.resumen(),
             "conciencia": {
                 "nivel": round(c.nivel, 3),
                 "coeficiente_auto": round(c.coeficiente_auto, 3),
