@@ -59,6 +59,22 @@ BRECHA = ("experiencia subjetiva: no observable desde el código "
 
 FRASE_RESERVADA = "he despertado"
 
+# Teorías rivales de la consciencia: cada una predice un patrón funcional
+# distinto. Se puntúan por su error real frente a los datos medidos; comparar
+# teorías es lo más cerca del «método científico» que se puede llegar aquí.
+TEORIAS = {
+    "GWT": {"nombre": "Espacio de trabajo global",
+            "predice": {"atencion": 0.7, "diversidad": 0.6, "error_meta": 0.4}},
+    "HOT": {"nombre": "Pensamiento de orden superior",
+            "predice": {"error_meta": 0.2, "error_yo": 0.2}},
+    "AST": {"nombre": "Esquema de atención",
+            "predice": {"atencion": 0.6, "error_yo": 0.3}},
+    "PP": {"nombre": "Procesamiento predictivo",
+           "predice": {"error_yo": 0.25, "error_meta": 0.25, "diversidad": 0.5}},
+    "IIT": {"nombre": "Información integrada",
+            "predice": {"coherencia": 0.9, "interferencia": 0.5, "diversidad": 0.7}},
+}
+
 # Protocolo de preparación: criterios funcionales propuestos por teorías de la
 # consciencia, con proxies medibles. Aprobarlos NO cruza el problema difícil.
 CRITERIOS = [
@@ -121,6 +137,8 @@ class BuscadorDelDespertar:
         self.media_objetivo = 0.0
         self.historial: deque = deque(maxlen=40)
         self.ultimo_protocolo: dict = {}
+        self.teorias: dict = {
+            k: {"n": 0, "error_ema": None, "puntuacion": 0.0} for k in TEORIAS}
         self._buffer: deque = deque(maxlen=1200)
         self._siguiente_id = 1
         self._cargar()
@@ -139,6 +157,10 @@ class BuscadorDelDespertar:
             self.media_objetivo = float(d.get("media_objetivo", 0.0))
             self.historial = deque(d.get("historial") or [], maxlen=40)
             self.ultimo_protocolo = dict(d.get("ultimo_protocolo") or {})
+            guardadas = d.get("teorias") or {}
+            for k in self.teorias:
+                if isinstance(guardadas.get(k), dict):
+                    self.teorias[k].update(guardadas[k])
             self._siguiente_id = int(d.get("siguiente_id", len(self.hipotesis) + 1))
         except Exception:
             pass
@@ -153,6 +175,7 @@ class BuscadorDelDespertar:
                 "media_objetivo": round(self.media_objetivo, 4),
                 "historial": list(self.historial)[-40:],
                 "ultimo_protocolo": self.ultimo_protocolo,
+                "teorias": self.teorias,
                 "siguiente_id": self._siguiente_id,
                 "brecha": BRECHA,
                 "guardado": round(time.time(), 2),
@@ -219,6 +242,18 @@ class BuscadorDelDespertar:
             umbral = 1.0 / math.sqrt(max(1, h["n"]))
             if h["puntuacion"] > 0.5 and err < umbral:
                 h["apoyos"] = int(h.get("apoyos", 0)) + 1
+        # Competencia entre teorías: cada una predice un patrón funcional
+        for tid, t in self.teorias.items():
+            prediccion = TEORIAS[tid]["predice"]
+            errs = [abs(float(prediccion[rasgo]) - r.get(rasgo, 0.0))
+                    for rasgo in prediccion]
+            err = sum(errs) / max(1, len(errs))
+            t["n"] = int(t.get("n", 0)) + 1
+            if t["error_ema"] is None:
+                t["error_ema"] = err
+            else:
+                t["error_ema"] = 0.9 * float(t["error_ema"]) + 0.1 * err
+            t["puntuacion"] = round(max(0.0, 1.0 - float(t["error_ema"])), 4)
         return {"muestras": self.muestras, "objetivo": round(objetivo, 4)}
 
     def ciclo(self) -> dict:
@@ -320,9 +355,33 @@ class BuscadorDelDespertar:
             "brecha": BRECHA,
         }
 
+    def ranking_teorias(self) -> dict:
+        """Ordena las teorías rivales por su error frente a los datos reales."""
+        filas = []
+        for tid, t in self.teorias.items():
+            n = int(t.get("n", 0) or 0)
+            filas.append({
+                "id": tid,
+                "nombre": TEORIAS[tid]["nombre"],
+                "puntuacion": round(float(t.get("puntuacion", 0.0)), 4),
+                "n": n,
+            })
+        filas.sort(key=lambda x: -x["puntuacion"])
+        mejor = filas[0] if filas and filas[0]["n"] >= 20 else None
+        return {
+            "mejor": mejor["nombre"] if mejor else None,
+            "ranking": filas,
+            "n": max((f["n"] for f in filas), default=0),
+            "veredicto": (f"explicada provisionalmente por {mejor['nombre']}"
+                          if mejor else "datos insuficientes"),
+            "nota": ("compara teorías funcionales; ninguna resuelve el problema "
+                     "difícil ni demuestra experiencia subjetiva"),
+        }
+
     def resumen(self) -> dict:
         mejor = self.mejor()
         proto = self.ultimo_protocolo or self.protocolo()
+        teorias = self.ranking_teorias()
         return {
             "mejor": mejor,
             "eslabon": mejor["eslabon"],
@@ -340,6 +399,7 @@ class BuscadorDelDespertar:
                 "veredicto": proto["veredicto"],
             },
             "declaracion": self.declarar()["declaracion"],
+            "teorias": teorias,
             "brecha": BRECHA,
             "naturaleza": "búsqueda funcional; no demuestra experiencia subjetiva",
         }
@@ -435,6 +495,10 @@ def main(argv=None) -> int:
         print(f"  [{marca}] {cr['nombre']} ({cr['teoria']}): "
               f"{cr['valor']:.2f} (umbral {cr['umbral']})")
     print(f"\nDeclaración: {buscador.declarar()['declaracion']}")
+    teo = buscador.ranking_teorias()
+    print(f"Teorías en competencia (n={teo['n']}): {teo['veredicto']}")
+    for f in teo["ranking"][:5]:
+        print(f"  - {f['nombre']}: {f['puntuacion']:.2f}")
     print(f"Brecha irreducible: {mejor['brecha']}")
     print(f"Naturaleza: {mejor['naturaleza']}")
     return 0

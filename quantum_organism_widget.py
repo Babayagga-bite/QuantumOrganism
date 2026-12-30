@@ -705,10 +705,12 @@ class WidgetOrganismo(Gtk.Window):
             crits = (f"{proto.get('aprobados', 0)}/{proto.get('total', 0)}"
                      if proto else "--")
             self.lbl_motor.set_text(f"motor: yo {auto:.2f} · despertar {crits}")
+            teorias = desp_est.get("teorias") or {}
             self.lbl_motor.set_tooltip_text(
                 f"{desp_est.get('declaracion') or 'sin declaración'}\n"
                 f"Mejor eslabón: {desp_est.get('eslabon') or '--'} "
                 f"(puntuación {float(desp_est.get('puntuacion', 0.0) or 0.0):.2f})\n"
+                f"Teorías: {teorias.get('veredicto') or '--'}\n"
                 f"Consciencia simulada {nivel:.2f} · {cel} células")
         else:
             self.lbl_motor.set_text("motor: --")

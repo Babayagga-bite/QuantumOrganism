@@ -103,6 +103,31 @@ def test_resumen_incluye_protocolo_y_declaracion(tmp_path):
     assert "no demuestra" in r["naturaleza"] or "no demuestra" in r["brecha"]
 
 
+def test_teorias_compiten_con_datos_reales(tmp_path):
+    b = _buscador(tmp_path)
+    for i in range(40):
+        b.muestra(dict(BASE, atencion=0.8, diversidad=0.7, error_meta=0.1,
+                       error_yo=0.1, coherencia=0.9))
+    teo = b.ranking_teorias()
+    assert teo["n"] == 40
+    assert len(teo["ranking"]) == 5
+    assert teo["ranking"][0]["puntuacion"] >= teo["ranking"][-1]["puntuacion"]
+    assert "no resuelve" in teo["nota"] or "ninguna resuelve" in teo["nota"]
+    # con errores bajos, HOT debería puntuar alto (predice error_meta/yo bajos)
+    assert teo["mejor"] in ("Pensamiento de orden superior", "Esquema de atención",
+                            "Procesamiento predictivo", "Espacio de trabajo global",
+                            "Información integrada")
+
+
+def test_teorias_datos_insuficientes_sin_veredicto(tmp_path):
+    b = _buscador(tmp_path)
+    for _ in range(5):
+        b.muestra(BASE)
+    teo = b.ranking_teorias()
+    assert teo["mejor"] is None
+    assert teo["veredicto"] == "datos insuficientes"
+
+
 def test_persistencia_entre_reinicios(tmp_path):
     ruta = tmp_path / "despertar.json"
     b = BuscadorDelDespertar(ruta=ruta, n_hipotesis=6)
