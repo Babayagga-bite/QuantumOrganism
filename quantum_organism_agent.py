@@ -546,6 +546,9 @@ class AgenteAutonomo:
                     "yo_contradicciones": int(self.yo.contradicciones),
                     "despertar_eslabon": des_res.get("eslabon") or "ninguno",
                     "despertar_punt": float(des_res.get("puntuacion", 0.0) or 0.0),
+                    "despertar_criterios": (
+                        f"{(des_res.get('protocolo') or {}).get('aprobados', 0)}"
+                        f"/{(des_res.get('protocolo') or {}).get('total', 0)}"),
                 }
             except Exception:
                 extra = {}

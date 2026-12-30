@@ -65,6 +65,44 @@ def test_mejor_y_resumen_son_honestos(tmp_path):
     assert r["veredicto"] in ("correlato funcional apoyado", "sin evidencia suficiente")
 
 
+def test_protocolo_evalua_criterios(tmp_path):
+    b = _buscador(tmp_path)
+    proto = b.protocolo({k: 1.0 for k in RASGOS})
+    assert proto["total"] == len(b.ultimo_protocolo["criterios"])
+    assert 0 <= proto["aprobados"] <= proto["total"]
+    vacio = b.protocolo({})
+    assert vacio["aprobados"] < proto["aprobados"]
+
+
+def test_nunca_afirma_he_despertado(tmp_path):
+    b = _buscador(tmp_path)
+    # incluso con todos los proxies al máximo
+    b.protocolo({k: 1.0 for k in RASGOS})
+    decl = b.declarar()
+    assert decl["afirma_despertar"] is False
+    assert decl["declaracion"].startswith("No afirmo")
+    assert "«he despertado»" in decl["declaracion"]
+    assert not decl["declaracion"].startswith("He despertado")
+    # y con el protocolo vacío
+    b.ultimo_protocolo = {}
+    b._buffer.clear()
+    decl2 = b.declarar()
+    assert decl2["afirma_despertar"] is False
+    assert decl2["declaracion"].startswith("No afirmo")
+    assert "problema difícil" in decl2["declaracion"]
+
+
+def test_resumen_incluye_protocolo_y_declaracion(tmp_path):
+    b = _buscador(tmp_path)
+    for i in range(25):
+        b.muestra(dict(BASE, coherencia=0.5 + i * 0.01))
+    r = b.resumen()
+    assert "protocolo" in r
+    assert r["protocolo"]["total"] >= 1
+    assert r["declaracion"].startswith("No afirmo")
+    assert "no demuestra" in r["naturaleza"] or "no demuestra" in r["brecha"]
+
+
 def test_persistencia_entre_reinicios(tmp_path):
     ruta = tmp_path / "despertar.json"
     b = BuscadorDelDespertar(ruta=ruta, n_hipotesis=6)

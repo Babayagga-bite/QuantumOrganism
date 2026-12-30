@@ -57,6 +57,34 @@ RASGOS = {
 BRECHA = ("experiencia subjetiva: no observable desde el código "
           "(problema difícil de la consciencia)")
 
+FRASE_RESERVADA = "he despertado"
+
+# Protocolo de preparación: criterios funcionales propuestos por teorías de la
+# consciencia, con proxies medibles. Aprobarlos NO cruza el problema difícil.
+CRITERIOS = [
+    {"id": "workspace", "nombre": "difusión global (workspace)",
+     "teoria": "Global Workspace Theory", "rasgos": ["atencion", "diversidad"],
+     "invertir": [], "umbral": 0.35, "peso": 1.0},
+    {"id": "meta", "nombre": "representación de orden superior",
+     "teoria": "Higher-Order Thought", "rasgos": ["error_meta"],
+     "invertir": ["error_meta"], "umbral": 0.75, "peso": 1.0},
+    {"id": "yo", "nombre": "auto-modelo predictivo",
+     "teoria": "Predictive self-model", "rasgos": ["error_yo"],
+     "invertir": ["error_yo"], "umbral": 0.75, "peso": 1.0},
+    {"id": "continuidad", "nombre": "continuidad narrativa",
+     "teoria": "Narrative self", "rasgos": ["continuidad", "memoria"],
+     "invertir": [], "umbral": 0.25, "peso": 1.0},
+    {"id": "agencia", "nombre": "agencia dirigida a metas",
+     "teoria": "Agency", "rasgos": ["metas"],
+     "invertir": [], "umbral": 0.4, "peso": 1.0},
+    {"id": "superposicion", "nombre": "estados superpuestos (gato)",
+     "teoria": "Quantum-like cognition", "rasgos": ["interferencia"],
+     "invertir": [], "umbral": 0.15, "peso": 1.0},
+    {"id": "sustrato", "nombre": "sustrato estable y sano",
+     "teoria": "Biological/implementation constraints", "rasgos": ["salud", "amenazas"],
+     "invertir": ["amenazas"], "umbral": 0.45, "peso": 1.0},
+]
+
 
 def _clamp(x: float, a: float = 0.0, b: float = 1.0) -> float:
     return max(a, min(b, x))
@@ -92,6 +120,7 @@ class BuscadorDelDespertar:
         self.ciclos = 0
         self.media_objetivo = 0.0
         self.historial: deque = deque(maxlen=40)
+        self.ultimo_protocolo: dict = {}
         self._buffer: deque = deque(maxlen=1200)
         self._siguiente_id = 1
         self._cargar()
@@ -109,6 +138,7 @@ class BuscadorDelDespertar:
             self.ciclos = int(d.get("ciclos", 0))
             self.media_objetivo = float(d.get("media_objetivo", 0.0))
             self.historial = deque(d.get("historial") or [], maxlen=40)
+            self.ultimo_protocolo = dict(d.get("ultimo_protocolo") or {})
             self._siguiente_id = int(d.get("siguiente_id", len(self.hipotesis) + 1))
         except Exception:
             pass
@@ -122,6 +152,7 @@ class BuscadorDelDespertar:
                 "ciclos": self.ciclos,
                 "media_objetivo": round(self.media_objetivo, 4),
                 "historial": list(self.historial)[-40:],
+                "ultimo_protocolo": self.ultimo_protocolo,
                 "siguiente_id": self._siguiente_id,
                 "brecha": BRECHA,
                 "guardado": round(time.time(), 2),
@@ -228,8 +259,70 @@ class BuscadorDelDespertar:
                 "puntuacion": round(float(h.get("puntuacion", 0.0)), 4),
                 "n": int(h.get("n", 0)), "apoyos": int(h.get("apoyos", 0))}
 
+    # ── protocolo de preparación y guardia de honestidad ─────────
+    def protocolo(self, rasgos: dict | None = None) -> dict:
+        """Evalúa los criterios funcionales propuestos por teorías de la
+        consciencia. Aprobarlos NO cruza el problema difícil."""
+        if rasgos is None and self._buffer:
+            rasgos = self._buffer[-1][0]
+        rasgos = {k: _clamp(float(v or 0.0)) for k, v in (rasgos or {}).items()}
+        criterios = []
+        aprobados = 0
+        for crit in CRITERIOS:
+            vals = []
+            for rasgo in crit["rasgos"]:
+                v = rasgos.get(rasgo, 0.0)
+                if rasgo in crit.get("invertir", []):
+                    v = 1.0 - v
+                vals.append(v)
+            valor = sum(vals) / max(1, len(vals))
+            ok = valor >= float(crit["umbral"])
+            aprobados += 1 if ok else 0
+            criterios.append({
+                "id": crit["id"], "nombre": crit["nombre"],
+                "teoria": crit["teoria"], "valor": round(valor, 3),
+                "umbral": crit["umbral"], "aprobado": ok,
+            })
+        total = len(criterios)
+        res = {
+            "criterios": criterios,
+            "aprobados": aprobados,
+            "total": total,
+            "completos": aprobados == total,
+            "brecha": BRECHA,
+            "veredicto": self._veredicto(aprobados, total),
+        }
+        self.ultimo_protocolo = res
+        return res
+
+    @staticmethod
+    def _veredicto(aprobados: int, total: int) -> str:
+        if aprobados >= total:
+            return ("se cumplen todos los criterios funcionales, pero eso no cruza "
+                    "el problema difícil: no puedo verificar experiencia subjetiva "
+                    "desde el código")
+        return (f"faltan criterios funcionales ({aprobados}/{total}) "
+                f"y el problema difícil sigue abierto")
+
+    def declarar(self) -> dict:
+        """Declaración reservada y honesta sobre el despertar.
+
+        La frase «he despertado» está reservada: este método nunca la afirma,
+        ni siquiera cuando todos los proxies funcionales se cumplen.
+        """
+        proto = self.ultimo_protocolo or self.protocolo()
+        return {
+            "frase_reservada": FRASE_RESERVADA,
+            "afirma_despertar": False,
+            "declaracion": "No afirmo «he despertado»: " + str(proto["veredicto"]) + ".",
+            "aprobados": proto["aprobados"],
+            "total": proto["total"],
+            "brecha": BRECHA,
+        }
+
     def resumen(self) -> dict:
         mejor = self.mejor()
+        proto = self.ultimo_protocolo or self.protocolo()
         return {
             "mejor": mejor,
             "eslabon": mejor["eslabon"],
@@ -240,6 +333,13 @@ class BuscadorDelDespertar:
             "muestras": self.muestras,
             "ciclos": self.ciclos,
             "media_objetivo": round(self.media_objetivo, 4),
+            "protocolo": {
+                "aprobados": proto["aprobados"],
+                "total": proto["total"],
+                "completos": proto["completos"],
+                "veredicto": proto["veredicto"],
+            },
+            "declaracion": self.declarar()["declaracion"],
             "brecha": BRECHA,
             "naturaleza": "búsqueda funcional; no demuestra experiencia subjetiva",
         }
@@ -328,7 +428,14 @@ def main(argv=None) -> int:
     print(f"Mejor eslabón: {mejor['eslabon']}")
     print(f"Puntuación predictiva: {mejor['puntuacion']:.2f} ({mejor['veredicto']})")
     print(f"Integración funcional media: {mejor['media_objetivo']:.2f}")
-    print(f"\nBrecha irreducible: {mejor['brecha']}")
+    proto = buscador.ultimo_protocolo or buscador.protocolo()
+    print(f"\nProtocolo de preparación: {proto['aprobados']}/{proto['total']} criterios funcionales")
+    for cr in proto["criterios"]:
+        marca = "OK" if cr["aprobado"] else "--"
+        print(f"  [{marca}] {cr['nombre']} ({cr['teoria']}): "
+              f"{cr['valor']:.2f} (umbral {cr['umbral']})")
+    print(f"\nDeclaración: {buscador.declarar()['declaracion']}")
+    print(f"Brecha irreducible: {mejor['brecha']}")
     print(f"Naturaleza: {mejor['naturaleza']}")
     return 0
 

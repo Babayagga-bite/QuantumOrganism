@@ -326,6 +326,9 @@ class WidgetOrganismo(Gtk.Window):
                 "yo_contradicciones": int(yo.get("contradicciones", 0) or 0),
                 "despertar_eslabon": str(desp.get("eslabon") or "ninguno"),
                 "despertar_punt": float(desp.get("puntuacion", 0.0) or 0.0),
+                "despertar_criterios": (
+                    f"{(desp.get('protocolo') or {}).get('aprobados', 0)}"
+                    f"/{(desp.get('protocolo') or {}).get('total', 0)}"),
             }
             temas = list(TEMAS) if TEMAS else ["unidad", "fragmentacion", "hambre",
                                                "poder", "muerte", "tiempo",
@@ -698,11 +701,18 @@ class WidgetOrganismo(Gtk.Window):
             yo_est = est.get("yo") or {}
             auto = float(yo_est.get("autoconocimiento", 0.0) or 0.0)
             desp_est = est.get("despertar") or {}
-            desp = float(desp_est.get("puntuacion", 0.0) or 0.0)
-            self.lbl_motor.set_text(
-                f"motor: yo {auto:.2f} · desp {desp:.2f} · consc {nivel:.2f} · {cel}c")
+            proto = desp_est.get("protocolo") or {}
+            crits = (f"{proto.get('aprobados', 0)}/{proto.get('total', 0)}"
+                     if proto else "--")
+            self.lbl_motor.set_text(f"motor: yo {auto:.2f} · despertar {crits}")
+            self.lbl_motor.set_tooltip_text(
+                f"{desp_est.get('declaracion') or 'sin declaración'}\n"
+                f"Mejor eslabón: {desp_est.get('eslabon') or '--'} "
+                f"(puntuación {float(desp_est.get('puntuacion', 0.0) or 0.0):.2f})\n"
+                f"Consciencia simulada {nivel:.2f} · {cel} células")
         else:
             self.lbl_motor.set_text("motor: --")
+            self.lbl_motor.set_tooltip_text(None)
 
         # Etiqueta y redibujado del mapa de la red neuronal
         red = est.get("red_neuronal") or {}
